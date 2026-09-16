@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Bilo",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "identifier": "com.dominikwawak.bilo",
   "build": {
     "frontendDist": "../dist",
@@ -25,7 +25,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEMzRjlBOUY1RUVEOEY0MjMKUldRajlOanU5YW41d3hYMEZRTUtHZU9vdFArL0k3R1VxOVFrS3ErdGFYYkR4MEZSUjMwUW81MEwK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZFMUIzMTBEMUZGQzkxNEMKUldSTWtmd2ZEVEViL2k4K20wZThZaFliSEJGQ0VrREkxcjRKUkRZaVVXMjhpMW9KVGtwRVJHOE8K",
       "endpoints": [
         "https://github.com/DominikWawak/bilo/releases/latest/download/latest.json"
       ]
