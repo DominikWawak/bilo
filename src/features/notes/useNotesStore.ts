@@ -19,6 +19,9 @@ const readFromStorage = (): Note[] => {
         linkedDateKey: item.linkedDateKey ?? null,
         sectionId: item.sectionId ?? null,
         updatedAt: item.updatedAt ?? Date.now(),
+        // Without this, notes created from the calendar's "+" lose the flag on
+        // the next launch and start showing up in the Sidebar.
+        calendarOnly: item.calendarOnly ?? false,
       }))
     return normalized.sort((a, b) => b.updatedAt - a.updatedAt)
   } catch {
@@ -56,8 +59,19 @@ export const useNotesStore = () => {
     })
   }, [])
 
+  /** Moves every Note in `sectionId` to the unsectioned group in one write, so
+   * deleting a Section never strands its Notes. */
+  const clearSection = useCallback((sectionId: string) => {
+    setNotes((current) => {
+      if (!current.some((note) => note.sectionId === sectionId)) return current
+      const next = current.map((note) => (note.sectionId === sectionId ? { ...note, sectionId: null } : note))
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      return next
+    })
+  }, [])
+
   return useMemo(
-    () => ({ notes, createNote, upsertNote, removeNote }),
-    [createNote, notes, removeNote, upsertNote],
+    () => ({ notes, createNote, upsertNote, removeNote, clearSection }),
+    [clearSection, createNote, notes, removeNote, upsertNote],
   )
 }

@@ -1,14 +1,14 @@
 import { useCallback, useMemo, useState } from 'react'
 
-export type AIAgent = 'cursor' | 'kiro'
-
-export type AIRuntimeSettings = {
-  acpApiKey: string
-  kiroApiKey: string
-  preferredAgent: AIAgent
+/**
+ * Post-change settings shape (Requirement 7): no LLM provider API key field,
+ * no preferred-agent field, no third-party transcripts-directory field.
+ * Only `personalContext` (kept — used as free-text context, not an API
+ * integration) and the Jira fields survive from the pre-change
+ * `AIRuntimeSettings` shape in the now-deleted `useAIRuntimeSettings.ts`.
+ */
+export type Settings = {
   personalContext: string
-  cursorTranscriptsDir: string
-  // Jira integration
   jiraBaseUrl: string
   jiraEmail: string
   jiraApiToken: string
@@ -16,28 +16,20 @@ export type AIRuntimeSettings = {
 
 const STORAGE_KEY = 'bilo-ai-runtime-settings'
 
-const defaultSettings: AIRuntimeSettings = {
-  acpApiKey: '',
-  kiroApiKey: '',
-  preferredAgent: 'cursor',
+const defaultSettings: Settings = {
   personalContext: '',
-  cursorTranscriptsDir: '',
   jiraBaseUrl: '',
   jiraEmail: '',
   jiraApiToken: '',
 }
 
-const readSettings = (): AIRuntimeSettings => {
+const readSettings = (): Settings => {
   const raw = localStorage.getItem(STORAGE_KEY)
   if (!raw) return defaultSettings
   try {
-    const p = JSON.parse(raw) as Partial<AIRuntimeSettings>
+    const p = JSON.parse(raw) as Partial<Settings>
     return {
-      acpApiKey: p.acpApiKey ?? defaultSettings.acpApiKey,
-      kiroApiKey: p.kiroApiKey ?? defaultSettings.kiroApiKey,
-      preferredAgent: p.preferredAgent ?? defaultSettings.preferredAgent,
       personalContext: p.personalContext ?? defaultSettings.personalContext,
-      cursorTranscriptsDir: p.cursorTranscriptsDir ?? defaultSettings.cursorTranscriptsDir,
       jiraBaseUrl: p.jiraBaseUrl ?? defaultSettings.jiraBaseUrl,
       jiraEmail: p.jiraEmail ?? defaultSettings.jiraEmail,
       jiraApiToken: p.jiraApiToken ?? defaultSettings.jiraApiToken,
@@ -47,10 +39,10 @@ const readSettings = (): AIRuntimeSettings => {
   }
 }
 
-export const useAIRuntimeSettings = () => {
-  const [settings, setSettings] = useState<AIRuntimeSettings>(() => readSettings())
+export const useSettings = () => {
+  const [settings, setSettings] = useState<Settings>(() => readSettings())
 
-  const update = useCallback((patch: Partial<AIRuntimeSettings>) => {
+  const update = useCallback((patch: Partial<Settings>) => {
     setSettings((current) => {
       const next = { ...current, ...patch }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next))

@@ -5,10 +5,10 @@
 [![CI](https://github.com/DominikWawak/bilo/actions/workflows/ci.yml/badge.svg)](https://github.com/DominikWawak/bilo/actions/workflows/ci.yml)
 [![Release](https://github.com/DominikWawak/bilo/actions/workflows/release.yml/badge.svg)](https://github.com/DominikWawak/bilo/actions/workflows/release.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.1.0-black)
+![Version](https://img.shields.io/badge/version-0.3.0-black)
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-black)
 
-Minimal note-taking app for creative professionals. Grayscale neobrutalist UI, rich-text editor with slash commands, calendar, local AI via Cursor/Kiro ACP, Jira tickets, and GitHub sync.
+Local-first notes, calendar and focus app that your coding agent can read and write over MCP. Rich-text editor with slash commands, calendar, stand-up briefs, focus sessions, Jira tickets, and encrypted GitHub sync.
 
 Built with **Tauri 2** (Rust) + **React** + **Tiptap**.
 
@@ -94,8 +94,8 @@ Or right-click the `.app` → **Open** to bypass the warning manually.
 | Embed | Mermaid diagrams, images (resizable), PDFs (inline viewer), doodles, calculator |
 | Calendar | Month / week / day views, auto-resize, `/log` blocks, `@` reminders |
 | Search | Global palette (⌘K), in-note find (⌘F) |
-| AI | `/ai` query bar, text Enhance, note organize preview |
-| Integrate | Jira ticket cards, macOS Reminders, Cursor chat import, GitHub sync |
+| Agents | MCP server for Claude Code, Kiro, Cursor, Codex; editable skill file; stand-up briefs; focus sessions |
+| Integrate | Jira ticket cards, macOS Reminders, GitHub sync |
 | Zoom | Pinch / Ctrl+scroll on note canvas |
 
 ---
@@ -131,8 +131,7 @@ Type `/` anywhere in a note to open the command menu.
 | `/doodle` | Freehand sketch canvas (pen/eraser, export PNG) |
 | `/calculate` | Inline calculator (click or keyboard input) |
 | `/jira` | Paste a Jira URL → inline ticket card |
-| `/ai` | Open AI query bar |
-| `/organize` | AI reorganize current note (preview → Accept/Discard) |
+| `/agent` | How your connected agent works with this note |
 
 ### Sidebar & sections
 
@@ -165,42 +164,47 @@ Todo lists and tables via slash commands.
 
 ### Settings
 
-Full-page settings (⚙ in sidebar footer). Searchable sections for AI, Jira, GitHub sync, and import.
+Full-page settings (⚙ in sidebar footer). Searchable sections for Agent (MCP, skill file, stand-up), Jira, GitHub sync, and import.
 
 ![Settings demo](https://github.com/DominikWawak/bilo/raw/main/docs/gifs/settings.gif)
 
 ---
 
-## AI
+## Agents (MCP)
 
-AI runs through **Cursor ACP** (`cursor-agent`) or **Kiro ACP** (`kiro-agent`). No Ollama/llama.cpp in the current build.
+Bilo is an MCP server for your coding agent. Claude Code, Kiro, Cursor, Codex or any MCP client can write notes, log work, manage tasks and calendar entries, run focus sessions, prepare your stand-up and work your Jira tickets. It runs over stdio on your machine: no API key, no network port.
 
 ### Setup
 
-1. Open **Settings → AI**
-2. Choose agent: **Cursor** or **Kiro**
-3. Paste your API key
-4. Optionally add **Personal context** (included on every query)
+1. Open Bilo → **Settings → Agent** and turn on **Allow agents to use Bilo**. Keep Bilo open while the agent works.
+2. Add Bilo to your agent. Settings → Agent shows the exact command for your machine; on macOS:
 
-Agents are probed on load — green dot = binary found.
+   ```sh
+   claude mcp add --scope user bilo -- /Applications/Bilo.app/Contents/MacOS/app mcp
+   ```
 
-### `/ai` query bar
+   Kiro (`~/.kiro/settings/mcp.json`), Cursor (`~/.cursor/mcp.json`) and Claude Desktop use:
 
-- Type `/ai` or use **Enhance** on selected text
-- Uses **current note only** as context (fast)
-- **Replace** or **Insert** the answer; checkboxes render as interactive todos
-- Loading state persists when switching views (calendar/settings)
-- Cancel while waiting
+   ```json
+   { "mcpServers": { "bilo": { "command": "/Applications/Bilo.app/Contents/MacOS/app", "args": ["mcp"] } } }
+   ```
 
-### Enhance (text selection)
+3. In Settings → Agent, install the **skill file** (to `~/.claude/skills/bilo/SKILL.md`, `~/.kiro/skills/bilo/SKILL.md`, or a project folder). You can edit it there; connected agents also receive it as MCP instructions.
 
-Select text → **Enhance** button → `/ai` bar opens with selection as context → type your instruction → Replace or Insert.
+### What agents can do
 
-### Organize
+32 tools (see `shared/contract.json`), including `bilo_get_context`, `bilo_create_note` / `bilo_append_markdown` for write-ups, `bilo_append_log_entry`, `bilo_append_tasks` / `bilo_set_task_checked`, `bilo_upsert_calendar_entry`, `bilo_get_standup_brief`, `bilo_start_focus` / `bilo_end_focus` / `bilo_capture_thought`, and `bilo_jira_*`. Prompts: `standup`, `plan-day`, `focus`, `wrap-up`, `ticket-writeup` (in Claude Code: `/mcp__bilo__standup`).
 
-`/organize` sends the note to AI, shows a preview bar at the bottom. Accept replaces the note body; Discard keeps original.
+### Your controls
 
-Background tasks (organize, Cursor import, GitHub sync) show a task pill in the bottom-right.
+- Agent access is **off** until you turn it on.
+- Share every note, or only chosen sections.
+- Jira access for agents is **off**, **read**, or **read and write**. Bilo makes the Jira call; the agent never sees your token.
+- Every call is listed under **Settings → Agent → Agent activity**.
+
+### Stand-up and focus without an agent
+
+The sidebar footer has **Stand-up** (builds today's brief into a dated note) and **Focus** (a timed session with a goal; park stray thoughts in your Inbox).
 
 ---
 
@@ -314,7 +318,6 @@ After connecting, use **↑ Push** to upload and **↓ Pull** to restore notes o
 | Source | Description |
 |--------|-------------|
 | Notes JSON | Load from a file path (merge/replace by note ID) |
-| Cursor chats | Toggle on → set transcripts dir (`~/.cursor/projects`) → summarises sessions into notes |
 
 ---
 
@@ -351,15 +354,20 @@ No cloud unless you enable GitHub sync.
 ```
 bilo/
 ├── src/                  React frontend
-│   ├── App.tsx           Shell, routing, AI orchestration
+│   ├── App.tsx           Shell, routing, agent relay wiring
 │   └── features/
 │       ├── notes/        Tiptap editor, sidebar, stores
 │       ├── calendar/     Month/week/day views
-│       ├── ai/           Settings, aiService, ACP calls
+│       ├── agent/        MCP relay handler, skill file, agent settings
+│       ├── document/     Pure document API (agent writes)
+│       ├── focus/        Focus sessions and focus bar
+│       ├── standup/      Stand-up brief builder
+│       ├── settings/     Settings page
 │       ├── search/       Search palette + index
 │       ├── jira/         Ticket fetch + display
 │       └── tasks/        Background task status bar
-├── src-tauri/            Rust backend (Tauri commands)
+├── src-tauri/            Rust backend (Tauri commands, `mcp` stdio server, local relay)
+├── shared/contract.json  Generated MCP tool catalog (npm run gen:contract)
 ├── docs/gifs/            README demo GIFs
 └── scripts/              Utility scripts
 ```
@@ -415,7 +423,7 @@ The script clears `localStorage`, seeds demo data, captures frames, and writes G
 
 **macOS**: If you see "damaged and can't be opened", run `xattr -cr "/Applications/Bilo Notes.app"` in Terminal.
 
-**AI latency**: First `cursor-agent` or `kiro-agent` spawn can take several seconds. Check terminal logs prefixed `[bilo/ai]`.
+**Agent says "Bilo is not running"**: open the Bilo app first; the agent's `mcp` process talks to it. If calls fail with "agent access is turned off", enable it in Settings → Agent.
 
 ---
 

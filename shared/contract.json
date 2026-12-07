@@ -1,0 +1,1105 @@
+{
+  "version": "1.0.0",
+  "tools": [
+    {
+      "name": "bilo_list_sections",
+      "group": "read",
+      "title": "List sections",
+      "description": "Lists the note sections in Bilo, in the order they appear in the sidebar.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "offset": {
+            "type": "integer",
+            "description": "Zero-based index of the first item to return.",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 0
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum number of items to return.",
+            "minimum": 1,
+            "maximum": 100000,
+            "default": 20000
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_list_notes",
+      "group": "read",
+      "title": "List notes",
+      "description": "Lists note summaries, optionally filtered to one section.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sectionId": {
+            "type": "string",
+            "description": "Only return notes belonging to this section.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Zero-based index of the first item to return.",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 0
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum number of items to return.",
+            "minimum": 1,
+            "maximum": 100000,
+            "default": 20000
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_read_note",
+      "group": "read",
+      "title": "Read note",
+      "description": "Reads one note's full text and HTML content by its identifier.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "noteId": {
+            "type": "string",
+            "description": "Opaque identifier of a note, as returned in a note's `id` field. Not a file path.",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "noteId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_list_calendar_entries",
+      "group": "read",
+      "title": "List calendar entries",
+      "description": "Lists calendar entries whose date falls within an inclusive start/end date range.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "startDate": {
+            "type": "string",
+            "description": "Inclusive start of the date range (YYYY-MM-DD).",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "endDate": {
+            "type": "string",
+            "description": "Inclusive end of the date range (YYYY-MM-DD).",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Zero-based index of the first item to return.",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 0
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum number of items to return.",
+            "minimum": 1,
+            "maximum": 100000,
+            "default": 20000
+          }
+        },
+        "required": [
+          "startDate",
+          "endDate"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_create_section",
+      "group": "write",
+      "title": "Create section",
+      "description": "Creates a new, empty note section with the given name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Display name of the new section.",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Caller-chosen key identifying this logical call, used to recognise a retry.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "description": "Expected current revision of the target note. Omit to skip lost-update arbitration.",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_create_note",
+      "group": "write",
+      "title": "Create note",
+      "description": "Creates a note, optionally in a section, with a title and initial Markdown content. Use this for write-ups, ticket notes, and work logs. Returns the new noteId.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sectionId": {
+            "type": "string",
+            "description": "Section to create the note in. Omit to create an unsectioned note.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "title": {
+            "type": "string",
+            "description": "Title of the new note.",
+            "minLength": 0,
+            "maxLength": 200
+          },
+          "markdown": {
+            "type": "string",
+            "description": "Optional initial content as Markdown (headings, lists, `- [ ]` tasks, tables, code blocks, links). Converted to rich text; raw HTML is dropped.",
+            "minLength": 1,
+            "maxLength": 100000
+          },
+          "linkedDateKey": {
+            "type": "string",
+            "description": "Optional date (YYYY-MM-DD) to pin the note to on the calendar.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Caller-chosen key identifying this logical call, used to recognise a retry.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "description": "Expected current revision of the target note. Omit to skip lost-update arbitration.",
+            "minimum": 1
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_append_text",
+      "group": "write",
+      "title": "Append text",
+      "description": "Appends a new paragraph of plain text to the end of a note.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "noteId": {
+            "type": "string",
+            "description": "Opaque identifier of a note, as returned in a note's `id` field. Not a file path.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "text": {
+            "type": "string",
+            "description": "Text to append as a new paragraph.",
+            "minLength": 1,
+            "maxLength": 100000
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Caller-chosen key identifying this logical call, used to recognise a retry.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "description": "Expected current revision of the target note. Omit to skip lost-update arbitration.",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "noteId",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_append_log_entry",
+      "group": "write",
+      "title": "Append log entry",
+      "description": "Appends a dated log entry, with an optional heading, to the end of a note.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "noteId": {
+            "type": "string",
+            "description": "Opaque identifier of a note, as returned in a note's `id` field. Not a file path.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "date": {
+            "type": "string",
+            "description": "Date the log entry is recorded under (YYYY-MM-DD).",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "heading": {
+            "type": "string",
+            "description": "Optional short heading for the log entry.",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "text": {
+            "type": "string",
+            "description": "Body text of the log entry.",
+            "minLength": 1,
+            "maxLength": 100000
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Caller-chosen key identifying this logical call, used to recognise a retry.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "description": "Expected current revision of the target note. Omit to skip lost-update arbitration.",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "noteId",
+          "date",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_create_section_heading",
+      "group": "write",
+      "title": "Create section heading",
+      "description": "Appends a new heading of the given level to the end of a note.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "noteId": {
+            "type": "string",
+            "description": "Opaque identifier of a note, as returned in a note's `id` field. Not a file path.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "level": {
+            "type": "integer",
+            "description": "Heading level: 1, 2, or 3.",
+            "enum": [
+              1,
+              2,
+              3
+            ]
+          },
+          "text": {
+            "type": "string",
+            "description": "Heading text.",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Caller-chosen key identifying this logical call, used to recognise a retry.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "description": "Expected current revision of the target note. Omit to skip lost-update arbitration.",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "noteId",
+          "level",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_upsert_table",
+      "group": "write",
+      "title": "Upsert table",
+      "description": "Creates a table identified by targetId if absent, or replaces it in place if present, within a note.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "noteId": {
+            "type": "string",
+            "description": "Opaque identifier of a note, as returned in a note's `id` field. Not a file path.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "targetId": {
+            "type": "string",
+            "description": "Opaque identifier of a block (table, diagram, or other targetable node) within the note. Caller-chosen; not a file path.",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "headerRow": {
+            "type": "boolean",
+            "description": "Whether the table's first row is a header row."
+          },
+          "columns": {
+            "type": "integer",
+            "description": "Number of columns in the table.",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "rows": {
+            "type": "array",
+            "description": "Table rows, each an array of cell text strings.",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "items": {
+                "type": "string",
+                "maxLength": 1000
+              }
+            }
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Caller-chosen key identifying this logical call, used to recognise a retry.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "description": "Expected current revision of the target note. Omit to skip lost-update arbitration.",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "noteId",
+          "targetId",
+          "headerRow",
+          "columns",
+          "rows"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_upsert_diagram",
+      "group": "write",
+      "title": "Upsert diagram",
+      "description": "Creates a diagram identified by targetId if absent, or replaces its source in place if present, within a note.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "noteId": {
+            "type": "string",
+            "description": "Opaque identifier of a note, as returned in a note's `id` field. Not a file path.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "targetId": {
+            "type": "string",
+            "description": "Opaque identifier of a block (table, diagram, or other targetable node) within the note. Caller-chosen; not a file path.",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "source": {
+            "type": "string",
+            "description": "Diagram source text.",
+            "minLength": 1,
+            "maxLength": 50000
+          },
+          "title": {
+            "type": "string",
+            "description": "Optional diagram title.",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Caller-chosen key identifying this logical call, used to recognise a retry.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "description": "Expected current revision of the target note. Omit to skip lost-update arbitration.",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "noteId",
+          "targetId",
+          "source"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_append_tasks",
+      "group": "write",
+      "title": "Append tasks",
+      "description": "Appends one or more checklist task items to the end of a note.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "noteId": {
+            "type": "string",
+            "description": "Opaque identifier of a note, as returned in a note's `id` field. Not a file path.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "tasks": {
+            "type": "array",
+            "description": "Task items to append.",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "description": "Task label text.",
+                  "minLength": 1,
+                  "maxLength": 1000
+                },
+                "checked": {
+                  "type": "boolean",
+                  "description": "Whether the task starts checked. Defaults to false."
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Caller-chosen key identifying this logical call, used to recognise a retry.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "description": "Expected current revision of the target note. Omit to skip lost-update arbitration.",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "noteId",
+          "tasks"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_upsert_calendar_entry",
+      "group": "write",
+      "title": "Upsert calendar entry",
+      "description": "Creates a calendar entry on the given date if none of this Agent’s exists yet, or appends text to its existing Agent-created entry.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "Date the calendar entry is linked to (YYYY-MM-DD).",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "text": {
+            "type": "string",
+            "description": "Text content of the calendar entry.",
+            "minLength": 1,
+            "maxLength": 10000
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Caller-chosen key identifying this logical call, used to recognise a retry.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "description": "Expected current revision of the target note. Omit to skip lost-update arbitration.",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "date",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_get_context",
+      "group": "read",
+      "title": "Get context",
+      "description": "Call this first. Returns today's local date and weekday, the note the user has open, the active focus session, counts of notes and open tasks, the user's 'About me' text, and which optional capabilities (Jira, reminders) are enabled.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_search_notes",
+      "group": "read",
+      "title": "Search notes",
+      "description": "Full-text search over note titles and bodies. Every word must match. Returns note summaries with a text snippet.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Words to search for.",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum results.",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 12
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_list_open_tasks",
+      "group": "read",
+      "title": "List open tasks",
+      "description": "Lists unchecked checklist items across notes, newest notes first, with the note each belongs to.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sectionId": {
+            "type": "string",
+            "description": "Only include tasks from notes in this section.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum tasks to return.",
+            "minimum": 1,
+            "maximum": 500,
+            "default": 100
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_get_focus",
+      "group": "read",
+      "title": "Get focus session",
+      "description": "Returns the active focus session (goal, minutes remaining, parked thoughts) or null, plus today’s completed sessions.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_update_note",
+      "group": "write",
+      "title": "Update note",
+      "description": "Renames a note, moves it to another section, or pins/unpins it to a calendar date. Only supplied fields change.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "noteId": {
+            "type": "string",
+            "description": "Opaque identifier of a note, as returned in a note's `id` field. Not a file path.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "title": {
+            "type": "string",
+            "description": "New title.",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "sectionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Section to move the note to, or null to remove it from its section.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "linkedDateKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Calendar date (YYYY-MM-DD) to pin the note to, or null to unpin it.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Caller-chosen key identifying this logical call, used to recognise a retry.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "description": "Expected current revision of the target note. Omit to skip lost-update arbitration.",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "noteId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_open_note",
+      "group": "write",
+      "title": "Open note",
+      "description": "Shows a note in the Bilo window so the user can see it. Changes no content.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "noteId": {
+            "type": "string",
+            "description": "Opaque identifier of a note, as returned in a note's `id` field. Not a file path.",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "noteId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_append_markdown",
+      "group": "write",
+      "title": "Append Markdown",
+      "description": "Appends Markdown to the end of a note as rich text: headings, paragraphs, bullet and numbered lists, `- [ ]` checklists, tables, code blocks, quotes, and links. Best tool for write-ups and summaries. Raw HTML is dropped.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "noteId": {
+            "type": "string",
+            "description": "Opaque identifier of a note, as returned in a note's `id` field. Not a file path.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "markdown": {
+            "type": "string",
+            "description": "Markdown to append.",
+            "minLength": 1,
+            "maxLength": 100000
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Caller-chosen key identifying this logical call, used to recognise a retry.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "description": "Expected current revision of the target note. Omit to skip lost-update arbitration.",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "noteId",
+          "markdown"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_set_task_checked",
+      "group": "write",
+      "title": "Check or uncheck task",
+      "description": "Checks or unchecks the first checklist item in a note whose text matches taskText (exact match first, then case-insensitive substring).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "noteId": {
+            "type": "string",
+            "description": "Opaque identifier of a note, as returned in a note's `id` field. Not a file path.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "taskText": {
+            "type": "string",
+            "description": "Text of the task to change.",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "checked": {
+            "type": "boolean",
+            "description": "true to mark done, false to reopen."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Caller-chosen key identifying this logical call, used to recognise a retry.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "description": "Expected current revision of the target note. Omit to skip lost-update arbitration.",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "noteId",
+          "taskText",
+          "checked"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_get_standup_brief",
+      "group": "write",
+      "title": "Get stand-up brief",
+      "description": "Builds the user's stand-up brief: work logged and notes touched on the previous working day, today's calendar entries, open tasks, focus sessions, and (when Jira is enabled) their in-progress tickets. Returns structured data plus Markdown. With saveToNote, also writes the brief into today's 'Stand-up' note on the calendar.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "Stand-up date (YYYY-MM-DD). Defaults to today.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "saveToNote": {
+            "type": "boolean",
+            "description": "Write the brief into that date's Stand-up note.",
+            "default": false
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_start_focus",
+      "group": "write",
+      "title": "Start focus session",
+      "description": "Starts a timed focus session shown at the top of Bilo. Ends any session already running. Use one goal per session.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "goal": {
+            "type": "string",
+            "description": "What the session is for, in a few words.",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "minutes": {
+            "type": "integer",
+            "description": "Planned length in minutes.",
+            "minimum": 5,
+            "maximum": 240,
+            "default": 50
+          },
+          "noteId": {
+            "type": "string",
+            "description": "Optional note the session is about.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "jiraKey": {
+            "type": "string",
+            "description": "Optional Jira issue key the session is about, e.g. ABC-123.",
+            "pattern": "^[A-Za-z][A-Za-z0-9_]*-\\d+$",
+            "maxLength": 48
+          }
+        },
+        "required": [
+          "goal"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_end_focus",
+      "group": "write",
+      "title": "End focus session",
+      "description": "Ends the active focus session and records it, with an optional summary, in today's Focus log note.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "description": "One or two sentences on what got done.",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_capture_thought",
+      "group": "write",
+      "title": "Capture thought",
+      "description": "Parks an idea, worry, or follow-up in the user's Inbox note (and on the active focus session) so it is not lost and does not break focus.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The thought, in the user’s words where possible.",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_create_reminder",
+      "group": "write",
+      "title": "Create reminder",
+      "description": "Creates a reminder in Apple Reminders (macOS only) with an optional due date and time.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Reminder text.",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "dueDate": {
+            "type": "string",
+            "description": "Due date (YYYY-MM-DD).",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "dueTime": {
+            "type": "string",
+            "description": "Due time HH:MM, 24-hour. Defaults to 09:00.",
+            "pattern": "^\\d{2}:\\d{2}$"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_jira_search",
+      "group": "read",
+      "title": "Search Jira",
+      "description": "Searches Jira with JQL. With mine set to true and no jql, returns the user's unresolved tickets, most recently updated first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "jql": {
+            "type": "string",
+            "description": "JQL query.",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "Search tickets assigned to the user that are not done.",
+            "default": false
+          },
+          "maxResults": {
+            "type": "integer",
+            "description": "Maximum tickets.",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_jira_get_issue",
+      "group": "read",
+      "title": "Get Jira issue",
+      "description": "Reads one Jira issue: summary, status, assignee, description as text, and the 10 most recent comments.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Issue key, e.g. ABC-123.",
+            "pattern": "^[A-Za-z][A-Za-z0-9_]*-\\d+$",
+            "maxLength": 48
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_jira_list_transitions",
+      "group": "read",
+      "title": "List Jira transitions",
+      "description": "Lists the workflow transitions currently available on a Jira issue.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Issue key, e.g. ABC-123.",
+            "pattern": "^[A-Za-z][A-Za-z0-9_]*-\\d+$",
+            "maxLength": 48
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_jira_add_comment",
+      "group": "write",
+      "title": "Comment on Jira issue",
+      "description": "Posts a plain-text comment on a Jira issue as the user. Requires Jira write access in Settings. Confirm the wording with the user first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Issue key, e.g. ABC-123.",
+            "pattern": "^[A-Za-z][A-Za-z0-9_]*-\\d+$",
+            "maxLength": 48
+          },
+          "text": {
+            "type": "string",
+            "description": "Comment text. Blank lines separate paragraphs.",
+            "minLength": 1,
+            "maxLength": 30000
+          }
+        },
+        "required": [
+          "key",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_jira_transition",
+      "group": "write",
+      "title": "Move Jira issue",
+      "description": "Moves a Jira issue through its workflow by transition id, transition name, or target status name (e.g. 'In Progress', 'Done'). Requires Jira write access in Settings.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Issue key, e.g. ABC-123.",
+            "pattern": "^[A-Za-z][A-Za-z0-9_]*-\\d+$",
+            "maxLength": 48
+          },
+          "transition": {
+            "type": "string",
+            "description": "Transition id or name, or target status name.",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "key",
+          "transition"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bilo_jira_create_issue",
+      "group": "write",
+      "title": "Create Jira issue",
+      "description": "Creates a Jira issue in a project. Requires Jira write access in Settings. Confirm with the user first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectKey": {
+            "type": "string",
+            "description": "Project key, e.g. ABC.",
+            "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+            "maxLength": 32
+          },
+          "summary": {
+            "type": "string",
+            "description": "Issue summary.",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "issueType": {
+            "type": "string",
+            "description": "Issue type name. Defaults to Task.",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "description": {
+            "type": "string",
+            "description": "Plain-text description.",
+            "minLength": 1,
+            "maxLength": 30000
+          }
+        },
+        "required": [
+          "projectKey",
+          "summary"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "positioning": {
+    "dataLocality": "Your notes and calendar entries stay on your own machine.",
+    "statement": "Bilo is a local-first notes and calendar app that your AI agent can read and write directly, with no LLM API key required."
+  }
+}

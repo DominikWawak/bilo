@@ -47,6 +47,19 @@ jobs:
       - name: Install frontend deps
         run: npm install
 
+      # Release notes live in docs/release-notes/<tag>.md; fall back to a
+      # generic line when a tag has none.
+      - name: Read release notes
+        id: notes
+        shell: bash
+        run: |
+          file="docs/release-notes/${GITHUB_REF_NAME}.md"
+          {
+            echo 'body<<BILO_NOTES_EOF'
+            if [ -f "$file" ]; then cat "$file"; else echo 'See the assets below to download and install this version.'; fi
+            echo 'BILO_NOTES_EOF'
+          } >> "$GITHUB_OUTPUT"
+
       - name: Build and release
         uses: tauri-apps/tauri-action@v0
         env:
@@ -56,8 +69,7 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}          # e.g. v0.2.0
           releaseName: 'Bilo ${{ github.ref_name }}'
-          releaseBody: |
-            See the assets below to download and install this version.
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}

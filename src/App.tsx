@@ -1,34 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 import { SearchPalette } from './features/search/SearchPalette'
-import { SettingsPanel } from './features/ai/SettingsPanel'
-import { organizeNote, aiQuery, summarizeCursorChat, type NoteContext } from './features/ai/aiService'
-import { useAIRuntimeSettings } from './features/ai/useAIRuntimeSettings'
+import { SettingsPanel } from './features/settings/SettingsPanel'
+import { useSettings } from './features/settings/useSettings'
 import { CalendarView } from './features/calendar/CalendarView'
-import { htmlToText, htmlFirstLine, markdownToHtml } from './features/notes/editorUtils'
+import { UndoNotice } from './design/UndoNotice'
+import { htmlFirstLine } from './features/notes/editorUtils'
 import { EditorPane } from './features/notes/EditorPane'
 import { NotesSidebar } from './features/notes/NotesSidebar'
-import { createEmptyNote, createEmptySection, type Note } from './features/notes/model'
+import type { Note } from './features/notes/model'
 import { useNotesStore } from './features/notes/useNotesStore'
 import { useSectionsStore } from './features/notes/useSectionsStore'
 import { TaskStatusBar } from './features/tasks/TaskStatusBar'
 import { useTaskQueue } from './features/tasks/useTaskQueue'
 import { useAutoSync } from './features/sync/useAutoSync'
-import { invoke } from '@tauri-apps/api/core'
 import { check } from '@tauri-apps/plugin-updater'
+import { SIDEBAR_WIDTH_MIN, SIDEBAR_WIDTH_MAX } from './features/interfaceState/model'
+import { getInterfaceState, writeSidebarOpen, writeSidebarPinned, writeSidebarWidth } from './features/interfaceState/store'
+import { useAgentRelay } from './features/agent/useAgentRelay'
+import { createStandupFromUi } from './features/agent/relayHandler'
+import { agentSettingsStore, specialNotesStore } from './features/agent/agentStores'
+import { FocusBar, FocusStartDialog } from './features/focus/FocusBar'
 
 type ActiveView = 'notes' | 'calendar' | 'settings'
 
-type ChatConversation = {
-  date: string
-  file_name: string
-  raw_summary: string
-}
-
 function App() {
-  const { notes, upsertNote, removeNote, createNote } = useNotesStore()
-  const { sections, createSection, renameSection, removeSection, toggleCalendar } = useSectionsStore()
-  const { settings: aiSettings, update: updateAiSettings } = useAIRuntimeSettings()
+  const { notes, upsertNote, removeNote, createNote, clearSection } = useNotesStore()
+  const { sections, createSection, addSection, renameSection, removeSection, toggleCalendar } = useSectionsStore()
+  const { settings, update: updateSettings } = useSettings()
 
   const { tasks, startTask, finishTask } = useTaskQueue()
 
@@ -41,30 +40,50 @@ function App() {
     return null
   })
   const [activeView, setActiveView] = useState<ActiveView>('notes')
-  const [organizePreviewBody, setOrganizePreviewBody] = useState<string | null>(null)
-  const [organizeError, setOrganizeError] = useState<string | null>(null)
-  const [isImporting, setIsImporting] = useState(false)
-  const [importProgress, setImportProgress] = useState<string | null>(null)
-  const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [sidebarPinned, setSidebarPinned] = useState(false)
-  const [sidebarWidth, setSidebarWidth] = useState(280)
+  const [sidebarOpen, setSidebarOpenState] = useState(() => getInterfaceState().sidebarOpen)
+  const [sidebarPinned, setSidebarPinnedState] = useState(() => getInterfaceState().sidebarPinned)
+  const [sidebarWidth, setSidebarWidthState] = useState(() => getInterfaceState().sidebarWidth)
   const [updateAvailable, setUpdateAvailable] = useState(false)
   const isResizing = useRef(false)
+
+  // Wrapped setters keep React state and the Interface_State_Store in sync.
+  // Sidebar_Open_State and Sidebar_Pinned_State persist on every change
+  // (R12 C1, C2); Sidebar_Width persists only at the end of a resize drag
+  // (see `startResize`'s `onUp`, R12 C3), so `setSidebarWidthState` (the raw
+  // setter) is used during the drag itself.
+  const setSidebarOpen = useCallback((value: boolean | ((prev: boolean) => boolean)) => {
+    setSidebarOpenState((prev) => {
+      const next = typeof value === 'function' ? value(prev) : value
+      writeSidebarOpen(next)
+      return next
+    })
+  }, [])
+
+  const setSidebarPinned = useCallback((value: boolean | ((prev: boolean) => boolean)) => {
+    setSidebarPinnedState((prev) => {
+      const next = typeof value === 'function' ? value(prev) : value
+      writeSidebarPinned(next)
+      return next
+    })
+  }, [])
 
   const startResize = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
     isResizing.current = true
     const startX = e.clientX
     const startW = sidebarWidth
+    let finalWidth = startW
     const onMove = (ev: MouseEvent) => {
       if (!isResizing.current) return
-      const next = Math.min(480, Math.max(200, startW + ev.clientX - startX))
-      setSidebarWidth(next)
+      const next = Math.min(SIDEBAR_WIDTH_MAX, Math.max(SIDEBAR_WIDTH_MIN, startW + ev.clientX - startX))
+      finalWidth = next
+      setSidebarWidthState(next)
     }
     const onUp = () => {
       isResizing.current = false
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
+      writeSidebarWidth(finalWidth)
     }
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
@@ -75,6 +94,64 @@ function App() {
     () => notes.find((note) => note.id === activeNoteId) ?? null,
     [activeNoteId, notes],
   )
+
+  // The agent channel: every MCP tool call lands here, through the same
+  // stores the editor uses, so agent writes appear live.
+  const notifyCounter = useRef(0)
+  const relayDeps = useAgentRelay({
+    notes,
+    sections,
+    settings,
+    activeNoteId,
+    upsertNote,
+    addSection,
+    openNote: (noteId) => {
+      setActiveNoteId(noteId)
+      setActiveView('notes')
+    },
+    notify: (label) => {
+      const id = `agent-${notifyCounter.current++}`
+      startTask(id, label)
+      finishTask(id)
+    },
+  })
+
+  const [focusDialogOpen, setFocusDialogOpen] = useState(false)
+  const [standupBusy, setStandupBusy] = useState(false)
+
+  const openStandup = useCallback(async () => {
+    setStandupBusy(true)
+    startTask('standup', 'Preparing stand-up…')
+    try {
+      const noteId = await createStandupFromUi(relayDeps)
+      finishTask('standup')
+      if (noteId) {
+        setActiveNoteId(noteId)
+        setActiveView('notes')
+      }
+    } catch (err) {
+      finishTask('standup', String(err))
+    } finally {
+      setStandupBusy(false)
+    }
+  }, [finishTask, relayDeps, startTask])
+
+  // Optional: create today's stand-up note on the first open of a workday.
+  useEffect(() => {
+    const maybeCreate = () => {
+      const agent = agentSettingsStore.get()
+      if (!agent.autoStandup) return
+      const now = new Date()
+      if (!agent.workdays.includes(now.getDay())) return
+      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+      const existing = specialNotesStore.get().standups?.[today]
+      if (existing && relayDeps.getNotes().some((n) => n.id === existing)) return
+      void createStandupFromUi(relayDeps)
+    }
+    maybeCreate()
+    window.addEventListener('focus', maybeCreate)
+    return () => window.removeEventListener('focus', maybeCreate)
+  }, [relayDeps])
 
 
   const calendarSectionIds = useMemo(
@@ -91,41 +168,13 @@ function App() {
     [notes, calendarSectionIds],
   )
 
-  // Shared AI settings object passed to all service calls
-  const aiServiceSettings = useMemo(() => ({
-    acpApiKey: aiSettings.acpApiKey,
-    kiroApiKey: aiSettings.kiroApiKey,
-    preferredAgent: aiSettings.preferredAgent,
-  }), [aiSettings.acpApiKey, aiSettings.kiroApiKey, aiSettings.preferredAgent])
-
-  const buildNoteContext = (): NoteContext => {
-    const section = sections.find((s) => s.id === activeNote?.sectionId)
-    const siblings = notes
-      .filter((n) => n.sectionId === activeNote?.sectionId && n.id !== activeNote?.id)
-      .slice(0, 3)
-      .map((n) => ({ title: n.title || 'Untitled', snippet: htmlToText(n.body).slice(0, 120) }))
-    return {
-      sectionName: section?.name,
-      siblingNotes: siblings.length ? siblings : undefined,
-      personalContext: aiSettings.personalContext || undefined,
-    }
-  }
-
-  const buildQueryContext = (): NoteContext => {
-    // Only send the current note as context — keeps prompts short and responses fast
-    const noteText = activeNote
-      ? `${activeNote.title && activeNote.title !== 'Untitled' ? activeNote.title + '\n\n' : ''}${htmlToText(activeNote.body)}`
-      : ''
-    return {
-      personalContext: aiSettings.personalContext || undefined,
-      todayDate: new Date().toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
-      allNotesSummary: noteText.trim() ? `Current note:\n${noteText.slice(0, 2000)}` : undefined,
-    }
-  }
-
-  // Auto-create a welcome note on first launch
+  // Create the welcome note on first launch only. It used to be recreated on
+  // every launch with zero notes, so a user could never reach an empty list.
   useEffect(() => {
-    if (notes.length === 0) {
+    const WELCOME_KEY = 'bilo-welcome-shown'
+    const alreadyShown = localStorage.getItem(WELCOME_KEY) === '1'
+    localStorage.setItem(WELCOME_KEY, '1')
+    if (notes.length === 0 && !alreadyShown) {
       const note = createNote(null)
       const welcomeBody = [
         '<h1>Welcome to Bilo</h1>',
@@ -178,7 +227,7 @@ function App() {
     }
     window.addEventListener('keydown', onKeydown)
     return () => window.removeEventListener('keydown', onKeydown)
-  }, [createNote, sidebarOpen, activeView, searchOpen])
+  }, [createNote, sidebarOpen, setSidebarOpen, activeView, searchOpen])
 
   // Notify mounted components (e.g. DiagramNodeView) when a view becomes active
   useEffect(() => {
@@ -198,19 +247,29 @@ function App() {
     setActiveView('notes')
   }
 
+  // Deleted note kept in memory so the notice can restore it exactly.
+  const [deletedNote, setDeletedNote] = useState<Note | null>(null)
+
   const handleDeleteNote = (noteId: string) => {
-    const deletingActive = noteId === activeNoteId
+    const note = notes.find((n) => n.id === noteId)
+    if (!note) return
     removeNote(noteId)
-    if (deletingActive) {
-      const remaining = notes.filter((n) => n.id !== noteId)
-      if (remaining.length > 0) {
-        setActiveNoteId(remaining[0].id)
-      } else {
-        const note = createNote(null)
-        setActiveNoteId(note.id)
-      }
+    setDeletedNote(note)
+    if (noteId === activeNoteId) {
+      const remaining = notes.filter((n) => n.id !== noteId && !n.calendarOnly)
+      setActiveNoteId(remaining[0]?.id ?? null)
     }
   }
+
+  const handleRestoreNote = () => {
+    if (!deletedNote) return
+    const sectionStillExists = deletedNote.sectionId === null || sections.some((s) => s.id === deletedNote.sectionId)
+    upsertNote({ ...deletedNote, sectionId: sectionStillExists ? deletedNote.sectionId : null })
+    setActiveNoteId(deletedNote.id)
+    setActiveView('notes')
+    setDeletedNote(null)
+  }
+  const dismissDeletedNotice = useCallback(() => setDeletedNote(null), [])
 
   const handleUpdateActiveNote = (patch: Partial<Note>) => {
     if (!activeNote) return
@@ -241,97 +300,17 @@ function App() {
     setSidebarOpen(false)
   }
 
-  const dismissOrganize = () => {
-    setOrganizePreviewBody(null)
-    setOrganizeError(null)
+  const handleCreateNoteFromJira = (title: string, body: string) => {
+    const note = createNote(null)
+    upsertNote({ ...note, title, body, updatedAt: Date.now() })
+    setActiveNoteId(note.id)
+    setActiveView('notes')
   }
 
-  const handleOrganizeRequest = async () => {
-    if (!activeNote) return
-    const plainText = htmlToText(activeNote.body)
-    if (!plainText.trim()) return
-    setOrganizeError(null)
-    setOrganizePreviewBody('…')
-    startTask('organize', 'AI — organizing note…')
-    try {
-      const result = await organizeNote(
-        plainText,
-        aiServiceSettings,
-        buildNoteContext(),
-      )
-      setOrganizePreviewBody(result)
-      finishTask('organize')
-    } catch (e) {
-      setOrganizePreviewBody(null)
-      setOrganizeError(String(e).replace(/^Error:\s*/i, ''))
-      finishTask('organize', 'Organize failed')
-    }
-  }
-
-  const handleAcceptOrganize = () => {
-    if (!activeNote || organizePreviewBody === null || organizePreviewBody === '…') return
-    handleUpdateActiveNote({ body: markdownToHtml(organizePreviewBody) })
-    setOrganizePreviewBody(null)
-  }
-
-  const handleAiQuery = async (question: string): Promise<string> => {
-    // The /ai bar shows its own loading state — no task pill needed here
-    return aiQuery(question, aiServiceSettings, buildQueryContext())
-  }
-
-  const handleImportCursor = async () => {
-    if (isImporting) return
-    const dir = aiSettings.cursorTranscriptsDir.trim() || '~/.cursor/projects'
-    setIsImporting(true)
-    startTask('import-cursor', 'Reading Cursor chats…')
-    try {
-      const conversations = await invoke<ChatConversation[]>('import_cursor_chats', { dir })
-      if (!conversations.length) {
-        finishTask('import-cursor', 'No conversations found')
-        return
-      }
-
-      let cursorSection = sections.find((s) => s.name === 'Cursor')
-      if (!cursorSection) {
-        cursorSection = createEmptySection('Cursor')
-        createSection('Cursor')
-        cursorSection = { ...cursorSection, id: cursorSection.id }
-      }
-
-      for (let i = 0; i < conversations.length; i++) {
-        const conv = conversations[i]
-        startTask('import-cursor', `Summarizing ${i + 1} / ${conversations.length}…`)
-
-        let bullets = conv.raw_summary
-        if (aiSettings.acpApiKey) {
-          try {
-            bullets = await summarizeCursorChat(conv.raw_summary, aiServiceSettings)
-          } catch { /* fall through */ }
-        }
-
-        const existingNote = notes.find((n) => n.linkedDateKey === conv.date && n.sectionId === cursorSection!.id)
-        if (existingNote) continue
-
-        const newNote = createNote(cursorSection!.id)
-        upsertNote({
-          ...newNote,
-          title: `${conv.date} · Cursor session`,
-          body: markdownToHtml(bullets),
-          linkedDateKey: conv.date,
-          updatedAt: Date.now(),
-        })
-      }
-      finishTask('import-cursor')
-      setImportProgress(`Imported ${conversations.length} conversation(s).`)
-      setTimeout(() => setImportProgress(null), 3000)
-    } catch (e) {
-      finishTask('import-cursor', `Import failed: ${String(e)}`)
-      setImportProgress(`Import failed: ${String(e)}`)
-      setTimeout(() => setImportProgress(null), 5000)
-    } finally {
-      setIsImporting(false)
-    }
-  }
+  const jiraSettings = useMemo(
+    () => ({ baseUrl: settings.jiraBaseUrl, email: settings.jiraEmail, apiToken: settings.jiraApiToken }),
+    [settings.jiraBaseUrl, settings.jiraEmail, settings.jiraApiToken],
+  )
 
   return (
     <main className={`app-shell${sidebarPinned ? ' sidebar-pinned' : ''}`}>
@@ -367,7 +346,7 @@ function App() {
           onNewNote={handleNewNote}
           onNewSection={() => createSection('Section')}
           onRenameSection={renameSection}
-          onDeleteSection={removeSection}
+          onDeleteSection={(id) => { clearSection(id); removeSection(id) }}
           onToggleCalendar={toggleCalendar}
           onMoveNote={handleMoveNote}
           onOpenCalendar={() => { setActiveView('calendar'); if (!sidebarPinned) setSidebarOpen(false) }}
@@ -376,10 +355,12 @@ function App() {
           sidebarPinned={sidebarPinned}
           onTogglePin={() => { setSidebarPinned(p => !p); setSidebarOpen(true) }}
           updateAvailable={updateAvailable}
+          jiraSettings={jiraSettings}
+          onCreateNoteFromJira={handleCreateNoteFromJira}
+          onStartFocus={() => { setFocusDialogOpen(true); if (!sidebarPinned) setSidebarOpen(false) }}
+          onOpenStandup={() => { void openStandup(); if (!sidebarPinned) setSidebarOpen(false) }}
+          standupBusy={standupBusy}
         />
-        {importProgress && (
-          <div className="import-progress">{importProgress}</div>
-        )}
         <div className="sidebar-resize-handle" onMouseDown={startResize} aria-hidden="true" />
       </aside>
 
@@ -392,14 +373,22 @@ function App() {
         />
       )}
 
+      <FocusBar deps={relayDeps} onOpenNote={(id) => { setActiveNoteId(id); setActiveView('notes') }} />
+
+      {focusDialogOpen && (
+        <FocusStartDialog
+          activeNote={activeNote}
+          onClose={() => setFocusDialogOpen(false)}
+        />
+      )}
+
       <section className="workspace blank-sheet" data-view={activeView}>
         {activeView === 'settings' ? (
           <SettingsPanel
-            settings={aiSettings}
-            onUpdateSettings={updateAiSettings}
+            settings={settings}
+            sections={sections}
+            onUpdateSettings={updateSettings}
             onClose={() => setActiveView('notes')}
-            onImportCursor={() => void handleImportCursor()}
-            isImporting={isImporting}
             onNotesImported={() => window.location.reload()}
           />
         ) : (
@@ -414,37 +403,43 @@ function App() {
               />
             </div>
 
-            {/* Editor — always mounted so AI state survives view switches */}
+            {/* Editor — always mounted so its state survives view switches */}
             <div style={{ display: activeView === 'notes' ? 'contents' : 'none' }}>
               {activeNote ? (
                 <EditorPane
                   note={activeNote}
                   sections={sections}
-                  aiSettings={aiServiceSettings}
-                  personalContext={aiSettings.personalContext}
                   onBodyChange={(body) => handleUpdateActiveNote({ body })}
                   onTitleChange={(title) => handleUpdateActiveNote({ title: title.trim() || 'Untitled' })}
-                  onOrganizeRequest={() => void handleOrganizeRequest()}
-                  onAiQuery={handleAiQuery}
-                  organizePreviewBody={organizePreviewBody}
-                  organizeError={organizeError}
-                  onAcceptOrganize={handleAcceptOrganize}
-                  onDismissOrganize={dismissOrganize}
                 />
               ) : (
-                <EditorPane
-                  key="empty"
-                  note={createEmptyNote()}
-                  sections={[]}
-                  aiSettings={aiServiceSettings}
-                  onBodyChange={() => undefined}
-                  disabled
-                />
+                <div className="workspace-empty">
+                  <h2 className="workspace-empty-title">No note open</h2>
+                  <p className="workspace-empty-text">Create a note, or search for one you already have.</p>
+                  <div className="workspace-empty-actions">
+                    <button type="button" className="bilo-dialog-btn bilo-dialog-btn--primary" onClick={() => handleNewNote(null)}>
+                      New note
+                    </button>
+                    <button type="button" className="bilo-dialog-btn" onClick={() => setSearchOpen(true)}>
+                      Search notes
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
           </>
         )}
       </section>
+
+      {deletedNote && (
+        <UndoNotice
+          noticeKey={deletedNote.id}
+          message={`Deleted “${deletedNote.title || 'Untitled'}”`}
+          actionLabel="Restore"
+          onAction={handleRestoreNote}
+          onDismiss={dismissDeletedNotice}
+        />
+      )}
 
       {/* Global background task indicator */}
       <TaskStatusBar tasks={tasks} />

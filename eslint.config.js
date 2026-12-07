@@ -19,4 +19,12 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    // Build entry points: they mount a root rather than export a module, so the
+    // fast-refresh export rule has nothing useful to say about them.
+    files: ['src/main.tsx', 'src/fixtures/controls.tsx'],
+    rules: {
+      'react-refresh/only-export-components': 'off',
+    },
+  },
 ])

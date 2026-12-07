@@ -1,0 +1,25 @@
+/* GENERATED FILE — do not edit by hand.
+ * Written by `npm run gen:tokens` (scripts/gen-tokens.mjs) from
+ * src/design/spacing.ts, which is the single source of truth for the
+ * Spacing_Scale. A guard test regenerates this file and diffs it. */
+:root {
+  --sp-0: 0px;
+  --sp-4: 4px;
+  --sp-8: 8px;
+  --sp-12: 12px;
+  --sp-16: 16px;
+  --sp-20: 20px;
+  --sp-24: 24px;
+  --sp-32: 32px;
+  --sp-40: 40px;
+  --sp-48: 48px;
+  --sp-64: 64px;
+
+  /* Layout tokens — LAYOUT_TOKENS in src/design/spacing.ts. */
+  --prose-line-height: 1.6;
+  --prose-size-min: 12px;
+  --prose-size-max: 24px;
+  --prose-size-default: 17px;
+  --checkbox-size: 16px;
+  --focus-ring-width: 2px;
+}

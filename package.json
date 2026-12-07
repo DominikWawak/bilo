@@ -10,7 +10,9 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "tauri": "tauri",
-    "test": "vitest run"
+    "gen:tokens": "node scripts/gen-tokens.mjs",
+    "gen:contract": "node scripts/gen-contract.mjs",
+    "test": "vitest run && playwright test"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.8",
@@ -26,10 +28,12 @@
     "@tiptap/extension-table-row": "~3.26.0",
     "@tiptap/extension-task-item": "~3.26.0",
     "@tiptap/extension-task-list": "~3.26.0",
+    "@tiptap/html": "~3.26.0",
     "@tiptap/pm": "~3.26.0",
     "@tiptap/react": "~3.26.0",
     "@tiptap/starter-kit": "~3.26.0",
     "@tiptap/suggestion": "~3.26.0",
+    "happy-dom": "~20.8.9",
     "marked": "^18.0.4",
     "react": "^19.2.6",
     "react-dom": "^19.2.6"
@@ -43,6 +47,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.49.1",
     "@tauri-apps/cli": "^2.11.2",
     "@types/node": "^24.12.3",
     "@types/react": "^19.2.14",
@@ -51,8 +56,10 @@
     "eslint": "^10.3.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.2",
+    "fast-check": "4.10.2",
     "globals": "^17.6.0",
     "playwright": "^1.49.1",
+    "postcss": "8.5.15",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.59.2",
     "vite": "^8.0.12",

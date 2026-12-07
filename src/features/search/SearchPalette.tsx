@@ -102,7 +102,7 @@ export const SearchPalette = ({ notes, sections, onSelect, onClose }: Props) => 
         </div>
 
         {debouncedQuery && (
-          <div className="search-results" ref={listRef} role="listbox">
+          <div className="search-results bilo-overlay" ref={listRef} role="listbox">
             {results.length === 0 ? (
               <div className="search-empty">No results for &ldquo;{debouncedQuery}&rdquo;</div>
             ) : (
@@ -152,7 +152,7 @@ const ResultRow = ({ result, tokens, idx, selected, onSelect, onHover, formatDat
 
   return (
     <div
-      className={`search-result-row${selected ? ' selected' : ''}`}
+      className={`search-result-row bilo-overlay-item bilo-overlay-item--divided${selected ? ' selected' : ''}`}
       data-idx={idx}
       onClick={onSelect}
       onMouseEnter={onHover}

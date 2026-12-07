@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Note } from '../notes/model'
 import { htmlSnippet } from '../notes/editorUtils'
+import { stepCursor, type CalView } from './calendarNav'
 
 // A calendar entry — either a plain note, a log block, or a @reminder
 type CalEntry = {
@@ -62,7 +63,6 @@ function extractLogBlocks(body: string): Array<{ date: string; heading: string; 
   }
 }
 
-type CalView = 'year' | 'month' | 'week' | 'day'
 const VIEW_ORDER: CalView[] = ['day', 'week', 'month', 'year']
 
 // ── Date helpers ──────────────────────────────────────────────────────────────
@@ -121,15 +121,26 @@ export const CalendarView = ({ notes, onSelectNote, onClose, onNewNote }: Props)
   const [manualView, setManualView] = useState<CalView | null>(null)
   const [cursor, setCursor] = useState(() => new Date())
 
-  // Auto view from container width (year never auto-selects)
+  // Auto view from container width (year never auto-selects). This is what
+  // `view` resolves to whenever the user has not explicitly picked a view —
+  // widening the window (or the sidebar closing) can freely move this back
+  // up to 'month', unlike the old `Math.min(manualIdx, autoIdx)` logic, which
+  // could only ever ratchet view DOWN once manualView was set (clicking a
+  // day cell, or the zoom buttons, permanently capped the view at day/week
+  // for the rest of the component's lifetime, with no way back except
+  // noticing and clicking the "month" button — that was the month-view-
+  // stuck-on-week bug).
   const autoView: CalView =
     containerWidth >= 760 ? 'month' : containerWidth >= 460 ? 'week' : 'day'
 
-  // Effective view: manual overrides auto; year is always manual
-  const autoIdx = VIEW_ORDER.indexOf(autoView)
-  const manualIdx = manualView ? VIEW_ORDER.indexOf(manualView) : autoIdx
-  const effectiveIdx = manualView === 'year' ? VIEW_ORDER.indexOf('year') : Math.min(manualIdx, autoIdx)
-  const view: CalView = VIEW_ORDER[effectiveIdx]
+  // `view` is the user's explicit pick when they have one, otherwise the
+  // width-driven default. `manualView` is cleared (falls back to autoView)
+  // whenever the user returns to a view that auto-width would have given
+  // them anyway, so a transient day-cell click or zoom doesn't strand the
+  // calendar away from 'month' once the container is wide enough for it
+  // again.
+  const view: CalView = manualView ?? autoView
+  const effectiveIdx = VIEW_ORDER.indexOf(view)
 
   const canZoomIn = effectiveIdx > 0
   const canZoomOut = true // always allow zoom-out to year
@@ -141,12 +152,25 @@ export const CalendarView = ({ notes, onSelectNote, onClose, onNewNote }: Props)
     setManualView(VIEW_ORDER[next])
   }
 
-  // Resize observer
+  // Resize observer. When the container grows wide enough to auto-select
+  // 'month' on its own, drop any manual pin narrower than 'month' — this is
+  // what lets the calendar recover from a day-cell click or a zoom-out that
+  // happened while the window was narrow (or the sidebar was open), rather
+  // than being stuck on week/day forever once manualView was set even a
+  // single time (the bug: month view became unreachable after the first
+  // narrow render or the first day-cell click, since the previous `Math.min`
+  // logic could only ratchet the view narrower, never wider, in response to
+  // more available space).
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
     const ro = new ResizeObserver(([entry]) => {
-      setContainerWidth(entry.contentRect.width)
+      const width = entry.contentRect.width
+      setContainerWidth(width)
+      const nextAutoView: CalView = width >= 760 ? 'month' : width >= 460 ? 'week' : 'day'
+      if (nextAutoView === 'month') {
+        setManualView((current) => (current === 'day' || current === 'week' ? null : current))
+      }
     })
     ro.observe(el)
     return () => ro.disconnect()
@@ -195,16 +219,9 @@ export const CalendarView = ({ notes, onSelectNote, onClose, onNewNote }: Props)
   }, [notes])
 
   // Navigation
-  const navigate = (dir: -1 | 1) => {
-    setCursor((prev) => {
-      const d = new Date(prev)
-      if (view === 'year') d.setFullYear(d.getFullYear() + dir)
-      else if (view === 'month') d.setMonth(d.getMonth() + dir)
-      else if (view === 'week') d.setDate(d.getDate() + dir * 7)
-      else d.setDate(d.getDate() + dir)
-      return d
-    })
-  }
+  // stepCursor clamps month and year steps (31 Jan -> 28/29 Feb) instead of
+  // overflowing the way Date.setMonth does (31 Jan -> 3 Mar).
+  const navigate = (dir: -1 | 1) => setCursor((prev) => stepCursor(prev, view, dir))
 
   const goToday = () => setCursor(new Date())
 
@@ -262,7 +279,10 @@ export const CalendarView = ({ notes, onSelectNote, onClose, onNewNote }: Props)
             <button
               type="button"
               className="cal-month-btn"
-              onClick={() => setManualView(null)}
+              // Selects month explicitly. Clearing the manual view instead
+              // only reached month in a wide window; below 760px auto mode
+              // is week or day, so the button did nothing there.
+              onClick={() => setManualView('month')}
               title="Back to month"
             >month</button>
           )}

@@ -1,5 +1,9 @@
 @import '@fontsource-variable/inter';
 
+/* Spacing_Scale + layout tokens, generated from src/design/spacing.ts by
+   `npm run gen:tokens`. Imported here so every stylesheet sees the variables. */
+@import './design/spacing.css';
+
 /* ── Design tokens — grayscale neobrutalist ─────────────────────── */
 :root {
   --black:      #0a0a0a;
@@ -49,6 +53,15 @@ body {
 
 #root {
   min-height: 100vh;
+}
+
+/* Design AD-9: suppress transitions/animations for the very first painted
+   frame so restoring a non-default Sidebar state never visibly animates in
+   from the default. Cleared via a double requestAnimationFrame in main.tsx
+   once the first real paint has happened. */
+[data-boot='1'] * {
+  transition: none !important;
+  animation: none !important;
 }
 
 button {

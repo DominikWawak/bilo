@@ -28,43 +28,55 @@ const readFromStorage = (): Section[] => {
 export const useSectionsStore = () => {
   const [sections, setSections] = useState<Section[]>(() => readFromStorage())
 
-  const persist = (next: Section[]) => {
-    setSections(next)
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-  }
+  // Functional updates, so two changes in one tick (for example an agent
+  // creating a section right after the user renamed one) never overwrite
+  // each other.
+  const persist = useCallback((fn: (current: Section[]) => Section[]) => {
+    setSections((current) => {
+      const next = fn(current)
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      return next
+    })
+  }, [])
 
   const createSection = useCallback(
     (name: string) => {
       const section = createEmptySection(name)
-      persist([...sections, section])
+      persist((current) => [...current, section])
       return section
     },
-    [sections],
+    [persist],
+  )
+
+  /** Adds a fully formed section (used by the agent relay). Replaces one with the same id. */
+  const addSection = useCallback(
+    (section: Section) => persist((current) => [...current.filter((s) => s.id !== section.id), section]),
+    [persist],
   )
 
   const renameSection = useCallback(
     (id: string, name: string) => {
-      persist(sections.map((s) => (s.id === id ? { ...s, name: name.trim() || s.name } : s)))
+      persist((current) => current.map((s) => (s.id === id ? { ...s, name: name.trim() || s.name } : s)))
     },
-    [sections],
+    [persist],
   )
 
   const removeSection = useCallback(
     (id: string) => {
-      persist(sections.filter((s) => s.id !== id))
+      persist((current) => current.filter((s) => s.id !== id))
     },
-    [sections],
+    [persist],
   )
 
   const toggleCalendar = useCallback(
     (id: string) => {
-      persist(sections.map((s) => (s.id === id ? { ...s, showOnCalendar: !s.showOnCalendar } : s)))
+      persist((current) => current.map((s) => (s.id === id ? { ...s, showOnCalendar: !s.showOnCalendar } : s)))
     },
-    [sections],
+    [persist],
   )
 
   return useMemo(
-    () => ({ sections, createSection, renameSection, removeSection, toggleCalendar }),
-    [sections, createSection, renameSection, removeSection, toggleCalendar],
+    () => ({ sections, createSection, addSection, renameSection, removeSection, toggleCalendar }),
+    [sections, createSection, addSection, renameSection, removeSection, toggleCalendar],
   )
 }

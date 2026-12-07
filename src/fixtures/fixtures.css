@@ -1,0 +1,88 @@
+/*
+ * Harness-only styling for the fixtures route.
+ *
+ * Two rules this file plays by, because the whole point of the route is that
+ * the geometry tier measures the *real* rendered boxes:
+ *
+ * 1. Nothing here changes a box of any Interactive_Control, Overlay_Surface, or
+ *    Note_Editor node. Only the harness scaffolding around them is styled, plus
+ *    two `opacity` overrides (opacity does not participate in layout) and two
+ *    `min-height` relaxations on editor *containers* so 26 editor canvases fit
+ *    on one page instead of 26 * 60vh.
+ * 2. Every spacing value it does use comes from the Spacing_Scale variables, so
+ *    the harness cannot be the thing that teaches the codebase a bad value.
+ */
+
+body.fixtures-body {
+  margin: 0;
+  background: var(--grey-0);
+}
+
+.fixtures-root {
+  padding: var(--sp-16);
+}
+
+.fixtures-heading {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--grey-3);
+  margin: 0 0 var(--sp-16);
+}
+
+/* One host per CONTROL_INVENTORY id. Relative so the absolutely positioned
+   overlays (`.move-popover`, `.section-menu`) resolve inside their own fixture
+   rather than against the page. */
+.fixture {
+  position: relative;
+  margin-bottom: var(--sp-24);
+  padding: var(--sp-12);
+  border: 1px solid var(--grey-2);
+  background: var(--white);
+}
+
+.fixture-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--grey-3);
+  margin: 0 0 var(--sp-8);
+}
+
+/* Overlays anchor at `top: 100%` of their trigger, so leave room beneath. */
+.fixture[data-control-kind='overlay'] {
+  margin-bottom: var(--sp-64);
+}
+
+.fixture-stage {
+  position: relative;
+  width: 320px;
+}
+
+/* Hover-revealed action clusters: opacity only, no layout effect. */
+.fixture .note-item-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.fixture .section-header-actions {
+  opacity: 1;
+}
+
+/* The real editor reserves 60vh of empty scroll space; irrelevant here and it
+   would make the page 26 viewports tall. Container-only, never a node box. */
+.fixture .tiptap-editor,
+.fixture .tiptap-editor .ProseMirror {
+  min-height: 0;
+}
+
+/* Narrow enough that the long task label wraps at every prose size, which is
+   what criterion 5 asks to be measured. */
+.fixture [data-note-editor-canvas] {
+  width: 320px;
+}
+
+.fixture [data-note-editor-canvas] + [data-note-editor-canvas] {
+  margin-top: var(--sp-24);
+}

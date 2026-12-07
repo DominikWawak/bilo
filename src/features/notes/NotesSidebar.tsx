@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { useOverlayContainment } from '../../design/useOverlayContainment'
+import { ConfirmDialog } from '../../design/ConfirmDialog'
+import { JiraPanel } from '../jira/JiraPanel'
+import type { JiraSettings } from '../jira/jiraService'
 import type { Note, Section } from './model'
+import { pruneCollapsed } from '../interfaceState/model'
+import { getInterfaceState, writeCollapsedSectionIds } from '../interfaceState/store'
 
 type NotesSidebarProps = {
   notes: Note[]
@@ -20,6 +26,11 @@ type NotesSidebarProps = {
   sidebarPinned?: boolean
   onTogglePin?: () => void
   updateAvailable?: boolean
+  jiraSettings: JiraSettings
+  onCreateNoteFromJira: (title: string, body: string) => void
+  onStartFocus?: () => void
+  onOpenStandup?: () => void
+  standupBusy?: boolean
 }
 
 type NoteItemProps = {
@@ -33,9 +44,12 @@ type NoteItemProps = {
 
 const NoteItem = ({ note, isActive, sections, onSelect, onDelete, onMove }: NoteItemProps) => {
   const [showMove, setShowMove] = useState(false)
+  const liRef = useRef<HTMLLIElement>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
+  const containmentStyle = useOverlayContainment(showMove, liRef, popoverRef)
 
   return (
-    <li className={isActive ? 'active' : ''}>
+    <li className={isActive ? 'active' : ''} ref={liRef}>
       <button type="button" className="note-select-btn" onClick={onSelect}>
         <strong>{note.title || 'Untitled'}</strong>
         <span>{new Date(note.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
@@ -63,10 +77,10 @@ const NoteItem = ({ note, isActive, sections, onSelect, onDelete, onMove }: Note
       </div>
 
       {showMove ? (
-        <div className="move-popover">
+        <div className="move-popover bilo-overlay" ref={popoverRef} style={containmentStyle}>
           <button
             type="button"
-            className={note.sectionId === null ? 'active' : ''}
+            className={`bilo-overlay-item bilo-overlay-item--divided${note.sectionId === null ? ' active' : ''}`}
             onClick={() => { onMove(null); setShowMove(false) }}
           >
             Unsorted
@@ -75,7 +89,7 @@ const NoteItem = ({ note, isActive, sections, onSelect, onDelete, onMove }: Note
             <button
               key={s.id}
               type="button"
-              className={note.sectionId === s.id ? 'active' : ''}
+              className={`bilo-overlay-item bilo-overlay-item--divided${note.sectionId === s.id ? ' active' : ''}`}
               onClick={() => { onMove(s.id); setShowMove(false) }}
             >
               {s.name}
@@ -104,6 +118,7 @@ const SectionHeader = ({ section, collapsed, onCollapse, onRename, onDelete, onN
   const inputRef = useRef<HTMLInputElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const headerRef = useRef<HTMLDivElement>(null)
+  const menuContainmentStyle = useOverlayContainment(menuOpen, headerRef, menuRef)
 
   useEffect(() => {
     if (!menuOpen) return
@@ -166,12 +181,12 @@ const SectionHeader = ({ section, collapsed, onCollapse, onRename, onDelete, onN
       </div>
 
       {menuOpen && (
-        <div ref={menuRef} className="section-menu">
-          <button type="button" onClick={() => { onNewNote(); setMenuOpen(false) }}>+ New note</button>
-          <button type="button" onClick={() => { startEditing(); setMenuOpen(false) }}>Rename</button>
+        <div ref={menuRef} className="section-menu bilo-overlay" style={menuContainmentStyle}>
+          <button type="button" className="bilo-overlay-item" onClick={() => { onNewNote(); setMenuOpen(false) }}>+ New note</button>
+          <button type="button" className="bilo-overlay-item" onClick={() => { startEditing(); setMenuOpen(false) }}>Rename</button>
           <button
             type="button"
-            className={`section-cal-btn ${section.showOnCalendar ? 'cal-on' : ''}`}
+            className={`bilo-overlay-item section-cal-btn ${section.showOnCalendar ? 'cal-on' : ''}`}
             onClick={() => { onToggleCalendar(); setMenuOpen(false) }}
           >
             {section.showOnCalendar ? '◈ Hide from calendar' : '◈ Show on calendar'}
@@ -179,7 +194,7 @@ const SectionHeader = ({ section, collapsed, onCollapse, onRename, onDelete, onN
           <div className="section-menu-divider" />
           <button
             type="button"
-            className="section-menu-delete"
+            className="bilo-overlay-item section-menu-delete"
             onClick={() => { onDelete(); setMenuOpen(false) }}
           >
             Delete section
@@ -209,17 +224,43 @@ export const NotesSidebar = ({
   sidebarPinned = false,
   onTogglePin,
   updateAvailable = false,
+  jiraSettings,
+  onCreateNoteFromJira,
+  onStartFocus,
+  onOpenStandup,
+  standupBusy = false,
 }: NotesSidebarProps) => {
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+  const [showJira, setShowJira] = useState(false)
+  const jiraConfigured = Boolean(jiraSettings.baseUrl && jiraSettings.email && jiraSettings.apiToken)
+  const [collapsed, setCollapsed] = useState<Set<string>>(
+    () => new Set(pruneCollapsed(getInterfaceState().collapsedSectionIds, sections.map((s) => s.id))),
+  )
   const toggleCollapse = (id: string) =>
     setCollapsed((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
       else next.add(id)
+      writeCollapsedSectionIds(pruneCollapsed([...next], sections.map((s) => s.id)))
       return next
     })
 
-  const unsorted = notes.filter((n) => n.sectionId === null)
+  // A Note whose Section no longer exists is listed with the unsectioned Notes.
+  // Before Section deletion moved its Notes out, deleting a Section left them
+  // pointing at a missing id, and they disappeared from the Sidebar.
+  const sectionIds = new Set(sections.map((s) => s.id))
+  const unsorted = notes.filter((n) => n.sectionId === null || !sectionIds.has(n.sectionId))
+
+  // Section deletion asks first when the Section still holds Notes, and says
+  // where they go (app-polish 5.3). An empty Section is deleted straight away.
+  const [pendingSectionDelete, setPendingSectionDelete] = useState<Section | null>(null)
+  const pendingCount = pendingSectionDelete
+    ? notes.filter((n) => n.sectionId === pendingSectionDelete.id).length
+    : 0
+  const requestSectionDelete = (section: Section) => {
+    const count = notes.filter((n) => n.sectionId === section.id).length
+    if (count === 0) onDeleteSection(section.id)
+    else setPendingSectionDelete(section)
+  }
 
   return (
     <section className="notes-sidebar-section">
@@ -241,6 +282,18 @@ export const NotesSidebar = ({
           </button>
         </div>
         <div className="sidebar-topbar-actions">
+          {jiraConfigured && (
+            <button
+              type="button"
+              className={`sidebar-icon-btn sidebar-jira-btn${showJira ? ' active' : ''}`}
+              onClick={() => setShowJira((v) => !v)}
+              title={showJira ? 'Hide Jira search' : 'Search Jira'}
+              aria-label={showJira ? 'Hide Jira search' : 'Search Jira'}
+              aria-pressed={showJira}
+            >
+              ◆
+            </button>
+          )}
           <button type="button" className="sidebar-search-btn" onClick={onOpenSearch} title="Search (⌘K)" aria-label="Search">
             ⌕
           </button>
@@ -257,7 +310,22 @@ export const NotesSidebar = ({
         </div>
       </div>
 
+      {showJira && (
+        <JiraPanel
+          jiraSettings={jiraSettings}
+          onCreateNote={(title, body) => { onCreateNoteFromJira(title, body); setShowJira(false) }}
+        />
+      )}
+
       <div className="notes-scroll">
+        {notes.length === 0 && sections.length === 0 && (
+          <div className="sidebar-empty">
+            <p>No notes yet.</p>
+            <button type="button" className="bilo-dialog-btn bilo-dialog-btn--primary" onClick={() => onNewNote(null)}>
+              New note
+            </button>
+          </div>
+        )}
         {unsorted.length > 0 ? (
           <ul className="notes-list">
             {unsorted.map((note) => (
@@ -284,7 +352,7 @@ export const NotesSidebar = ({
                 collapsed={isCollapsed}
                 onCollapse={() => toggleCollapse(section.id)}
                 onRename={(name) => onRenameSection(section.id, name)}
-                onDelete={() => onDeleteSection(section.id)}
+                onDelete={() => requestSectionDelete(section)}
                 onNewNote={() => onNewNote(section.id)}
                 onToggleCalendar={() => onToggleCalendar(section.id)}
               />
@@ -304,7 +372,7 @@ export const NotesSidebar = ({
                     ))}
                   </ul>
                 ) : (
-                  <p className="section-empty">Empty</p>
+                  <p className="section-empty">No notes in this section</p>
                 )
               )}
             </div>
@@ -312,10 +380,40 @@ export const NotesSidebar = ({
         })}
       </div>
 
+      {pendingSectionDelete && (
+        <ConfirmDialog
+          title={`Delete “${pendingSectionDelete.name}”?`}
+          message={[
+            `This section contains ${pendingCount} ${pendingCount === 1 ? 'note' : 'notes'}.`,
+            `${pendingCount === 1 ? 'It' : 'They'} will move to the notes without a section. No note is deleted.`,
+          ]}
+          confirmLabel="Delete section"
+          destructive
+          onConfirm={() => { onDeleteSection(pendingSectionDelete.id); setPendingSectionDelete(null) }}
+          onCancel={() => setPendingSectionDelete(null)}
+        />
+      )}
+
       <div className="sidebar-footer">
         <button type="button" className="sidebar-footer-btn" onClick={onNewSection} title="New section">
           + Section
         </button>
+        {onOpenStandup && (
+          <button
+            type="button"
+            className="sidebar-footer-btn"
+            onClick={onOpenStandup}
+            disabled={standupBusy}
+            title="Build today's stand-up from your notes, logs, tasks and tickets"
+          >
+            Stand-up
+          </button>
+        )}
+        {onStartFocus && (
+          <button type="button" className="sidebar-footer-btn" onClick={onStartFocus} title="Start a focus session">
+            Focus
+          </button>
+        )}
         <button type="button" className="sidebar-footer-btn settings-gear" onClick={onOpenSettings} title={updateAvailable ? 'Settings — update available' : 'Settings'}>
           ⚙
           {updateAvailable && <span className="settings-gear-dot" aria-label="Update available" />}

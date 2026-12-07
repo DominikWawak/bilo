@@ -1,3 +1,9 @@
+mod contract;
+mod jira;
+pub mod mcp;
+pub mod relay;
+mod skill;
+
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
@@ -5,49 +11,9 @@ use serde_json::json;
 use std::{
   fs,
   path::PathBuf,
-  process::{Child, Command, Stdio},
-  sync::Mutex,
+  process::Command,
   time::{SystemTime, UNIX_EPOCH},
 };
-// serde_json::json used in organize_note_with_runtime and acp_query
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RuntimeConfig {
-  llama_binary_path: String,
-  whisper_binary_path: String,
-  llama_model_path: String,
-  whisper_model_path: String,
-  context_size: u32,
-  threads: u32,
-  gpu_layers: u32,
-  host: String,
-  port: u16,
-}
-
-impl Default for RuntimeConfig {
-  fn default() -> Self {
-    Self {
-      llama_binary_path: "llama-server".to_string(),
-      whisper_binary_path: "whisper-stream".to_string(),
-      llama_model_path: "models/llama-3.1-8b-instruct-q4_k_m.gguf".to_string(),
-      whisper_model_path: "models/ggml-base.en.bin".to_string(),
-      context_size: 4096,
-      threads: 6,
-      gpu_layers: 99,
-      host: "127.0.0.1".to_string(),
-      port: 8088,
-    }
-  }
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct RuntimeStatus {
-  llama_running: bool,
-  whisper_running: bool,
-  last_error: Option<String>,
-}
 
 fn resolve_worklog_path(date_key: &str, output_dir: &str) -> Result<PathBuf, String> {
   let parts = date_key.split('-').collect::<Vec<_>>();
@@ -78,217 +44,6 @@ fn resolve_worklog_path(date_key: &str, output_dir: &str) -> Result<PathBuf, Str
   Ok(output)
 }
 
-#[derive(Default)]
-struct RuntimeManager {
-  config: RuntimeConfig,
-  llama_child: Option<Child>,
-  whisper_child: Option<Child>,
-  last_error: Option<String>,
-}
-
-impl RuntimeManager {
-  fn refresh(&mut self) {
-    if let Some(child) = self.llama_child.as_mut() {
-      if child.try_wait().ok().flatten().is_some() {
-        self.llama_child = None;
-      }
-    }
-
-    if let Some(child) = self.whisper_child.as_mut() {
-      if child.try_wait().ok().flatten().is_some() {
-        self.whisper_child = None;
-      }
-    }
-  }
-
-  fn status(&mut self) -> RuntimeStatus {
-    self.refresh();
-    RuntimeStatus {
-      llama_running: self.llama_child.is_some(),
-      whisper_running: self.whisper_child.is_some(),
-      last_error: self.last_error.clone(),
-    }
-  }
-}
-
-#[tauri::command]
-fn get_runtime_config(state: tauri::State<'_, Mutex<RuntimeManager>>) -> Result<RuntimeConfig, String> {
-  let manager = state.lock().map_err(|e| e.to_string())?;
-  Ok(manager.config.clone())
-}
-
-#[tauri::command]
-fn set_runtime_config(
-  config: RuntimeConfig,
-  state: tauri::State<'_, Mutex<RuntimeManager>>,
-) -> Result<RuntimeConfig, String> {
-  let mut manager = state.lock().map_err(|e| e.to_string())?;
-  manager.config = config.clone();
-  Ok(config)
-}
-
-#[tauri::command]
-fn get_runtime_status(state: tauri::State<'_, Mutex<RuntimeManager>>) -> Result<RuntimeStatus, String> {
-  let mut manager = state.lock().map_err(|e| e.to_string())?;
-  Ok(manager.status())
-}
-
-#[tauri::command]
-fn start_llama(state: tauri::State<'_, Mutex<RuntimeManager>>) -> Result<RuntimeStatus, String> {
-  let mut manager = state.lock().map_err(|e| e.to_string())?;
-  manager.refresh();
-  if manager.llama_child.is_some() {
-    return Ok(manager.status());
-  }
-
-  let config = manager.config.clone();
-  if config.llama_model_path.trim().is_empty() {
-    let error = "llamaModelPath empty".to_string();
-    manager.last_error = Some(error.clone());
-    return Err(error);
-  }
-
-  let child = Command::new(&config.llama_binary_path)
-    .args([
-      "-m",
-      &config.llama_model_path,
-      "-c",
-      &config.context_size.to_string(),
-      "-t",
-      &config.threads.to_string(),
-      "--n-gpu-layers",
-      &config.gpu_layers.to_string(),
-      "--host",
-      &config.host,
-      "--port",
-      &config.port.to_string(),
-    ])
-    .stdout(Stdio::null())
-    .stderr(Stdio::null())
-    .spawn()
-    .map_err(|e| {
-      let msg = format!("Failed starting llama-server: {e}");
-      manager.last_error = Some(msg.clone());
-      msg
-    })?;
-
-  manager.llama_child = Some(child);
-  manager.last_error = None;
-  Ok(manager.status())
-}
-
-#[tauri::command]
-fn start_whisper(state: tauri::State<'_, Mutex<RuntimeManager>>) -> Result<RuntimeStatus, String> {
-  let mut manager = state.lock().map_err(|e| e.to_string())?;
-  manager.refresh();
-  if manager.whisper_child.is_some() {
-    return Ok(manager.status());
-  }
-
-  let config = manager.config.clone();
-  if config.whisper_model_path.trim().is_empty() {
-    let error = "whisperModelPath empty".to_string();
-    manager.last_error = Some(error.clone());
-    return Err(error);
-  }
-
-  let child = Command::new(&config.whisper_binary_path)
-    .args([
-      "-m",
-      &config.whisper_model_path,
-      "-t",
-      &config.threads.to_string(),
-      "--step",
-      "500",
-      "--length",
-      "5000",
-    ])
-    .stdout(Stdio::null())
-    .stderr(Stdio::null())
-    .spawn()
-    .map_err(|e| {
-      let msg = format!("Failed starting whisper-stream: {e}");
-      manager.last_error = Some(msg.clone());
-      msg
-    })?;
-
-  manager.whisper_child = Some(child);
-  manager.last_error = None;
-  Ok(manager.status())
-}
-
-#[tauri::command]
-fn stop_all_runtimes(state: tauri::State<'_, Mutex<RuntimeManager>>) -> Result<RuntimeStatus, String> {
-  let mut manager = state.lock().map_err(|e| e.to_string())?;
-
-  if let Some(child) = manager.llama_child.as_mut() {
-    let _ = child.kill();
-  }
-  manager.llama_child = None;
-
-  if let Some(child) = manager.whisper_child.as_mut() {
-    let _ = child.kill();
-  }
-  manager.whisper_child = None;
-
-  Ok(manager.status())
-}
-
-#[tauri::command]
-fn transcribe_audio(
-  audio_base64: String,
-  extension: Option<String>,
-  state: tauri::State<'_, Mutex<RuntimeManager>>,
-) -> Result<String, String> {
-  let manager = state.lock().map_err(|e| e.to_string())?;
-  let config = manager.config.clone();
-  drop(manager);
-
-  if config.whisper_model_path.trim().is_empty() {
-    return Err("whisperModelPath empty".to_string());
-  }
-
-  let extension = extension
-    .unwrap_or_else(|| "webm".to_string())
-    .chars()
-    .filter(|c| c.is_ascii_alphanumeric())
-    .collect::<String>();
-
-  let audio_bytes = STANDARD
-    .decode(audio_base64)
-    .map_err(|e| format!("audio decode failed: {e}"))?;
-
-  let timestamp = SystemTime::now()
-    .duration_since(UNIX_EPOCH)
-    .map_err(|e| e.to_string())?
-    .as_millis();
-
-  let mut temp_path = PathBuf::from(std::env::temp_dir());
-  temp_path.push(format!("bilo_dictation_{timestamp}.{extension}"));
-
-  fs::write(&temp_path, audio_bytes).map_err(|e| format!("temp audio write failed: {e}"))?;
-
-  let output = Command::new(&config.whisper_binary_path)
-    .args(["-m", &config.whisper_model_path, "-f"])
-    .arg(&temp_path)
-    .output()
-    .map_err(|e| format!("whisper command failed to start: {e}"))?;
-
-  let _ = fs::remove_file(&temp_path);
-
-  if !output.status.success() {
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    return Err(format!("whisper command failed: {stderr}"));
-  }
-
-  let transcript = String::from_utf8_lossy(&output.stdout).trim().to_string();
-  if transcript.is_empty() {
-    return Err("whisper transcript empty".to_string());
-  }
-
-  Ok(transcript)
-}
-
 #[tauri::command]
 fn write_worklog_file(
   date_key: String,
@@ -306,95 +61,6 @@ fn write_worklog_file(
   fs::write(&target_path, content).map_err(|e| format!("worklog write failed: {e}"))?;
 
   Ok(target_path.to_string_lossy().to_string())
-}
-
-fn extract_completion_text(value: &serde_json::Value) -> Option<String> {
-  if let Some(content) = value.get("content").and_then(|v| v.as_str()) {
-    return Some(content.to_string());
-  }
-  if let Some(text) = value
-    .get("choices")
-    .and_then(|v| v.as_array())
-    .and_then(|choices| choices.first())
-    .and_then(|first| first.get("text"))
-    .and_then(|v| v.as_str())
-  {
-    return Some(text.to_string());
-  }
-  if let Some(content) = value
-    .get("choices")
-    .and_then(|v| v.as_array())
-    .and_then(|choices| choices.first())
-    .and_then(|first| first.get("message"))
-    .and_then(|message| message.get("content"))
-    .and_then(|v| v.as_str())
-  {
-    return Some(content.to_string());
-  }
-  None
-}
-
-#[tauri::command]
-fn organize_note_with_runtime(
-  input: String,
-  state: tauri::State<'_, Mutex<RuntimeManager>>,
-) -> Result<String, String> {
-  if input.trim().is_empty() {
-    return Ok(String::new());
-  }
-
-  let manager = state.lock().map_err(|e| e.to_string())?;
-  let config = manager.config.clone();
-  drop(manager);
-
-  let client = Client::builder()
-    .timeout(std::time::Duration::from_secs(25))
-    .build()
-    .map_err(|e| format!("http client error: {e}"))?;
-
-  let system_prompt = "You are an expert note organizer embedded in a minimalist writing app. \
-Your task is to reorganize messy, unstructured notes into clean, readable Markdown — without removing a single piece of information.\n\n\
-Rules:\n\
-1. PRESERVE ALL CONTENT — every idea, task, and detail must survive. Never delete anything.\n\
-2. GROUP RELATED IDEAS under headings (## Heading) when there are 3 or more related items.\n\
-3. FORMAT NATURALLY — prose stays as prose, tasks become checkboxes (- [ ]), lists become bullet points.\n\
-4. TABLE DATA — if you see column-like content, format it as a proper Markdown table.\n\
-5. REMOVE DUPLICATES — drop lines that are identical or nearly identical.\n\
-6. FIX OBVIOUS GRAMMAR only when clearly broken. Preserve the author's voice.\n\
-7. Return ONLY the organized note. No preamble, no explanation. Just the note.";
-
-  let chat_url = format!("http://{}:{}/v1/chat/completions", config.host, config.port);
-  let completion_response = client
-    .post(&chat_url)
-    .json(&json!({
-      "messages": [
-        { "role": "system", "content": system_prompt },
-        { "role": "user", "content": input }
-      ],
-      "n_predict": 2048,
-      "temperature": 0.15,
-      "stream": false
-    }))
-    .send()
-    .map_err(|e| format!("llama completion request failed: {e}"))?;
-
-  if !completion_response.status().is_success() {
-    return Err(format!(
-      "llama completion failed with status {}",
-      completion_response.status()
-    ));
-  }
-
-  let payload: serde_json::Value = completion_response
-    .json()
-    .map_err(|e| format!("llama completion decode failed: {e}"))?;
-
-  let content = extract_completion_text(&payload)
-    .map(|text| text.trim().to_string())
-    .filter(|text| !text.is_empty())
-    .ok_or_else(|| "llama completion returned empty content".to_string())?;
-
-  Ok(content)
 }
 
 /* ── Open URL in system browser ─────────────────────────────────── */
@@ -556,344 +222,11 @@ end tell"#,
   }
 }
 
-/* ── Cursor chat JSONL import ───────────────────────────────────── */
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ChatConversation {
-  date: String,
-  file_name: String,
-  raw_summary: String,
-}
-
-fn expand_tilde(path: &str) -> PathBuf {
-  if let Some(rest) = path.strip_prefix("~/") {
-    if let Some(home) = dirs_home() {
-      return home.join(rest);
-    }
-  }
-  PathBuf::from(path)
-}
-
 fn dirs_home() -> Option<PathBuf> {
   std::env::var("HOME")
     .ok()
     .or_else(|| std::env::var("USERPROFILE").ok())
     .map(PathBuf::from)
-}
-
-fn walk_jsonl_files(dir: &PathBuf, results: &mut Vec<PathBuf>) {
-  if let Ok(entries) = fs::read_dir(dir) {
-    for entry in entries.flatten() {
-      let path = entry.path();
-      if path.is_dir() {
-        walk_jsonl_files(&path, results);
-      } else if path.extension().map_or(false, |ext| ext == "jsonl") {
-        results.push(path);
-      }
-    }
-  }
-}
-
-fn extract_date_from_content(content: &str) -> Option<String> {
-  // Look for <timestamp>2024-01-15T…</timestamp> or ISO date strings
-  if let Some(start) = content.find("<timestamp>") {
-    let rest = &content[start + 11..];
-    if let Some(end) = rest.find("</timestamp>") {
-      let ts = &rest[..end];
-      // Return just the date portion
-      return Some(ts.trim()[..10.min(ts.trim().len())].to_string());
-    }
-  }
-  // Fallback: look for pattern like 2024-01-15
-  for i in 0..content.len().saturating_sub(10) {
-    let slice = &content[i..i + 10];
-    if slice.len() == 10 {
-      let parts: Vec<&str> = slice.split('-').collect();
-      if parts.len() == 3
-        && parts[0].len() == 4
-        && parts[0].chars().all(|c| c.is_ascii_digit())
-        && parts[1].len() == 2
-        && parts[1].chars().all(|c| c.is_ascii_digit())
-        && parts[2].len() == 2
-        && parts[2].chars().all(|c| c.is_ascii_digit())
-      {
-        return Some(slice.to_string());
-      }
-    }
-  }
-  None
-}
-
-#[tauri::command]
-fn import_cursor_chats(dir: String) -> Result<Vec<ChatConversation>, String> {
-  let base = expand_tilde(&dir);
-  if !base.exists() {
-    return Err(format!("Directory not found: {}", base.display()));
-  }
-
-  let mut jsonl_files: Vec<PathBuf> = Vec::new();
-  walk_jsonl_files(&base, &mut jsonl_files);
-
-  // Sort by modification time (newest first)
-  jsonl_files.sort_by(|a, b| {
-    let ta = fs::metadata(a).and_then(|m| m.modified()).ok();
-    let tb = fs::metadata(b).and_then(|m| m.modified()).ok();
-    tb.cmp(&ta)
-  });
-
-  let mut conversations: Vec<ChatConversation> = Vec::new();
-
-  for file_path in &jsonl_files {
-    let content = match fs::read_to_string(file_path) {
-      Ok(c) => c,
-      Err(_) => continue,
-    };
-
-    let mut assistant_parts: Vec<String> = Vec::new();
-    let mut detected_date: Option<String> = None;
-    let mut char_budget: usize = 4000;
-
-    for line in content.lines() {
-      let v: serde_json::Value = match serde_json::from_str(line) {
-        Ok(v) => v,
-        Err(_) => continue,
-      };
-
-      // Extract role
-      let role = v
-        .get("role")
-        .and_then(|r| r.as_str())
-        .unwrap_or("")
-        .to_string();
-
-      // Try to get text content from various schema shapes
-      let text = v
-        .get("message")
-        .and_then(|m| m.get("content"))
-        .and_then(|c| c.as_str())
-        .or_else(|| v.get("content").and_then(|c| c.as_str()))
-        .unwrap_or("");
-
-      // Detect date from any message if not yet found
-      if detected_date.is_none() {
-        detected_date = extract_date_from_content(text);
-      }
-
-      // Only accumulate assistant messages for summarization
-      if role == "assistant" && !text.is_empty() && char_budget > 0 {
-        let take = text.len().min(char_budget);
-        assistant_parts.push(text[..take].to_string());
-        char_budget = char_budget.saturating_sub(take);
-      }
-    }
-
-    if assistant_parts.is_empty() {
-      continue;
-    }
-
-    // Derive date from file metadata if not found in content
-    let date = detected_date.unwrap_or_else(|| {
-      fs::metadata(file_path)
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|t| {
-          t.duration_since(UNIX_EPOCH).ok().map(|d| {
-            let secs = d.as_secs();
-            // Simple YYYY-MM-DD from unix timestamp (UTC)
-            let days = secs / 86400;
-            let y = 1970 + days / 365;
-            format!("{y:04}-01-01")
-          })
-        })
-        .unwrap_or_else(|| "unknown".to_string())
-    });
-
-    let file_name = file_path
-      .file_name()
-      .map(|n| n.to_string_lossy().to_string())
-      .unwrap_or_default();
-
-    conversations.push(ChatConversation {
-      date,
-      file_name,
-      raw_summary: assistant_parts.join("\n\n"),
-    });
-  }
-
-  Ok(conversations)
-}
-
-/* ── Cursor agent integration ───────────────────────────────────── */
-
-/// Find the cursor-agent binary, trying common install locations.
-fn find_cursor_agent() -> Result<String, String> {
-  let home = std::env::var("HOME").unwrap_or_default();
-
-  let candidates = [
-    format!("{}/.local/bin/cursor-agent", home),
-    "/usr/local/bin/cursor-agent".to_string(),
-    "/opt/homebrew/bin/cursor-agent".to_string(),
-  ];
-
-  for path in &candidates {
-    if std::path::Path::new(path).exists() {
-      return Ok(path.clone());
-    }
-  }
-
-  Err(
-    "cursor-agent not found. It is installed automatically by Cursor.app — \
-     make sure Cursor is installed and try restarting the app."
-      .to_string(),
-  )
-}
-
-/// Find the kiro-agent binary, trying common install locations.
-fn find_kiro_agent() -> Result<String, String> {
-  let home = std::env::var("HOME").unwrap_or_default();
-
-  let candidates = [
-    format!("{}/.local/bin/kiro-agent", home),
-    format!("{}/Library/Application Support/kiro/bin/kiro-agent", home),
-    "/usr/local/bin/kiro-agent".to_string(),
-    "/opt/homebrew/bin/kiro-agent".to_string(),
-  ];
-
-  for path in &candidates {
-    if std::path::Path::new(path).exists() {
-      return Ok(path.clone());
-    }
-  }
-
-  Err(
-    "kiro-agent not found. Install Kiro and make sure the agent binary is on PATH."
-      .to_string(),
-  )
-}
-
-/// Ask the Cursor agent a question and return the plain-text response.
-/// Uses `cursor-agent --print --output-format text` for queries.
-/// Runs on a dedicated blocking thread so it never stalls the async runtime.
-#[tauri::command]
-async fn acp_query(
-  system_prompt: String,
-  user_prompt: String,
-  api_key: String,
-) -> Result<String, String> {
-  let agent = find_cursor_agent()?;
-
-  let full_prompt = if system_prompt.trim().is_empty() {
-    user_prompt.clone()
-  } else {
-    format!("{}\n\n---\n\n{}", system_prompt, user_prompt)
-  };
-
-  let prompt_chars = full_prompt.len();
-  eprintln!("[bilo/ai] → cursor-agent starting  prompt_chars={prompt_chars}  agent={agent}");
-  let t0 = std::time::Instant::now();
-
-  // spawn_blocking keeps the tokio executor free while cursor-agent runs
-  let output = tokio::task::spawn_blocking(move || {
-    Command::new(&agent)
-      .args([
-        "--print",
-        "--output-format",
-        "text",
-        "--trust",
-        "--api-key",
-        &api_key,
-        &full_prompt,
-      ])
-      .stdout(Stdio::piped())
-      .stderr(Stdio::piped())
-      .output()
-  })
-  .await
-  .map_err(|e| format!("Task panicked: {e}"))?
-  .map_err(|e| format!("Failed to run cursor-agent: {e}"))?;
-
-  let elapsed_ms = t0.elapsed().as_millis();
-
-  if !output.status.success() {
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    eprintln!("[bilo/ai] ✗ cursor-agent failed in {elapsed_ms}ms: {stderr}");
-    return Err(format!("cursor-agent failed: {stderr}"));
-  }
-
-  let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
-  if text.is_empty() {
-    eprintln!("[bilo/ai] ✗ cursor-agent returned empty response in {elapsed_ms}ms");
-    return Err("cursor-agent returned an empty response".to_string());
-  }
-
-  eprintln!("[bilo/ai] ✓ cursor-agent done in {elapsed_ms}ms  response_chars={}", text.len());
-  Ok(text)
-}
-
-/// Ask the Kiro agent a question and return the plain-text response.
-/// Same interface as acp_query — agent chosen by the caller.
-#[tauri::command]
-async fn kiro_query(
-  system_prompt: String,
-  user_prompt: String,
-  api_key: String,
-) -> Result<String, String> {
-  let agent = find_kiro_agent()?;
-
-  let full_prompt = if system_prompt.trim().is_empty() {
-    user_prompt.clone()
-  } else {
-    format!("{}\n\n---\n\n{}", system_prompt, user_prompt)
-  };
-
-  let prompt_chars = full_prompt.len();
-  eprintln!("[bilo/ai] → kiro-agent starting  prompt_chars={prompt_chars}  agent={agent}");
-  let t0 = std::time::Instant::now();
-
-  let output = tokio::task::spawn_blocking(move || {
-    Command::new(&agent)
-      .args([
-        "--print",
-        "--output-format",
-        "text",
-        "--trust",
-        "--api-key",
-        &api_key,
-        &full_prompt,
-      ])
-      .stdout(Stdio::piped())
-      .stderr(Stdio::piped())
-      .output()
-  })
-  .await
-  .map_err(|e| format!("Task panicked: {e}"))?
-  .map_err(|e| format!("Failed to run kiro-agent: {e}"))?;
-
-  let elapsed_ms = t0.elapsed().as_millis();
-
-  if !output.status.success() {
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    eprintln!("[bilo/ai] ✗ kiro-agent failed in {elapsed_ms}ms: {stderr}");
-    return Err(format!("kiro-agent failed: {stderr}"));
-  }
-
-  let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
-  if text.is_empty() {
-    return Err("kiro-agent returned an empty response".to_string());
-  }
-
-  eprintln!("[bilo/ai] ✓ kiro-agent done in {elapsed_ms}ms  response_chars={}", text.len());
-  Ok(text)
-}
-
-/// Probe which AI agent binaries are installed on this machine.
-/// Returns a JSON object: { cursor: bool, kiro: bool }
-#[tauri::command]
-fn detect_agents() -> String {
-  let cursor_ok = find_cursor_agent().is_ok();
-  let kiro_ok = find_kiro_agent().is_ok();
-  format!(r#"{{"cursor":{cursor_ok},"kiro":{kiro_ok}}}"#)
 }
 
 /// Read a JSON file from disk and return its contents as a string.
@@ -1565,24 +898,23 @@ pub fn run() {
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_shell::init())
     .plugin(tauri_plugin_process::init())
-    .manage(Mutex::new(RuntimeManager::default()))
+    .manage(skill::SkillGrants::default())
     .invoke_handler(tauri::generate_handler![
-      get_runtime_config,
-      set_runtime_config,
-      get_runtime_status,
-      start_llama,
-      start_whisper,
-      stop_all_runtimes,
-      transcribe_audio,
       write_worklog_file,
-      organize_note_with_runtime,
       create_reminder,
-      import_cursor_chats,
+      relay::relay_reply,
+      relay::relay_status,
       read_notes_json,
-      acp_query,
-      kiro_query,
-      detect_agents,
       fetch_jira_ticket,
+      jira::jira_search,
+      jira::jira_get_issue,
+      jira::jira_add_comment,
+      jira::jira_list_transitions,
+      jira::jira_transition_issue,
+      jira::jira_create_issue,
+      skill::skill_pick_folder,
+      skill::skill_install_target,
+      skill::skill_install,
       open_url,
       github_sync_push,
       github_sync_pull,
@@ -1605,6 +937,11 @@ pub fn run() {
             .build(),
         )?;
       }
+      // Start the Local_Relay: the socket listener (task 13.1) plus the
+      // single-consumer queue, pending-reply map, and relay_reply/
+      // relay_status commands (task 13.2) — all on dedicated threads,
+      // never on Tauri's own event loop thread (Requirement 3.1).
+      relay::init(&app.handle());
       Ok(())
     })
     .run(tauri::generate_context!())

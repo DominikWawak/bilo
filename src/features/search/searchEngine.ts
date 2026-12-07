@@ -33,13 +33,35 @@ const snippet = (text: string, query: string, maxLen = 120): string => {
   return s
 }
 
-// Highlight matched tokens in a string with <mark> tags
+const escapeHtml = (text: string): string =>
+  text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+
+/**
+ * Returns `text` as HTML-safe markup with every case-insensitive occurrence of
+ * a token wrapped in `<mark>`. The result goes into `dangerouslySetInnerHTML`,
+ * so every character of `text` is escaped: matches are found on the raw text
+ * and each slice is escaped as it is emitted, which keeps a token such as
+ * "amp" from matching inside an entity the escaping itself produced.
+ */
 export const highlightMatches = (text: string, tokens: string[]): string => {
-  if (!tokens.length || !text) return text
-  // Escape regex special chars
-  const escaped = tokens.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  const re = new RegExp(`(${escaped.join('|')})`, 'gi')
-  return text.replace(re, '<mark>$1</mark>')
+  if (!text) return ''
+  const usable = tokens.filter((t) => t.length > 0)
+  if (!usable.length) return escapeHtml(text)
+  const pattern = usable.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
+  const re = new RegExp(pattern, 'gi')
+  let out = ''
+  let last = 0
+  for (const match of text.matchAll(re)) {
+    const start = match.index ?? 0
+    out += escapeHtml(text.slice(last, start)) + '<mark>' + escapeHtml(match[0]) + '</mark>'
+    last = start + match[0].length
+  }
+  return out + escapeHtml(text.slice(last))
 }
 
 export type NoteIndex = Map<string, { plain: string; note: Note }>

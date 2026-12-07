@@ -118,17 +118,22 @@
 }
 
 /* ── Pin button in topbar ── */
+/* Fixed, equal width/height — square by construction, not by luck from
+   padding around a glyph whose own box happens to balance. */
 .sidebar-icon-btn {
+  width: var(--sp-24);
+  height: var(--sp-24);
   background: transparent;
   border: none;
   color: var(--grey-3);
   font-size: 13px;
-  padding: 4px 5px;
+  padding: 0;
   cursor: pointer;
   border-radius: 0;
   line-height: 1;
   display: flex;
   align-items: center;
+  justify-content: center;
   transition: color 80ms, background 80ms;
 }
 .sidebar-icon-btn:hover {
@@ -138,6 +143,11 @@
 .sidebar-icon-btn.active {
   color: var(--black);
   background: var(--grey-2);
+}
+.sidebar-icon-btn:focus-visible,
+.sidebar-search-btn:focus-visible,
+.new-note-btn:focus-visible {
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--black);
 }
 
 /* ── Drawer sections ────────────────────────────────────────────── */
@@ -332,9 +342,9 @@ button.danger:hover {
   border: 1px solid var(--black);
   border-radius: 0;
   color: var(--text);
-  padding: 5px 8px;
+  padding: var(--sp-4) var(--sp-8);
   font-size: 12px;
-  margin-bottom: 8px;
+  margin-bottom: var(--sp-8);
   box-shadow: var(--shadow-sm);
   font-family: var(--font-mono);
 }
@@ -345,18 +355,25 @@ button.danger:hover {
   transform: translate(2px, 2px);
 }
 
+.panel input:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--black);
+  transform: none;
+}
+
 .panel input::placeholder {
   color: var(--grey-3);
 }
 
-/* Field labels */
+/* Field labels — label text stacked above its input, not an Icon_Label_Pair
+   (no icon element; see Control_Inventory id automation-field-label). */
 .field-label {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--sp-4);
   font-size: 11px;
   color: var(--grey-4);
-  margin-bottom: 8px;
+  margin-bottom: var(--sp-8);
   font-family: var(--font-mono);
 }
 
@@ -365,7 +382,7 @@ button.danger:hover {
   border: 1px solid var(--black);
   border-radius: 0;
   color: var(--text);
-  padding: 5px 8px;
+  padding: var(--sp-4) var(--sp-8);
   font-size: 12px;
   box-shadow: var(--shadow-sm);
 }
@@ -379,11 +396,16 @@ button.danger:hover {
 .field-checkbox {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--sp-8);
   font-size: 12px;
   color: var(--grey-4);
-  margin-bottom: 8px;
+  margin-bottom: var(--sp-8);
   font-family: var(--font-mono);
+}
+
+.field-checkbox input:focus-visible {
+  outline: var(--focus-ring-width) solid var(--black);
+  outline-offset: 1px;
 }
 
 .advanced-grid {
@@ -394,8 +416,8 @@ button.danger:hover {
 /* Pill row — view tabs */
 .pill-row {
   display: flex;
-  gap: 4px;
-  margin-bottom: 10px;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-8);
 }
 
 .pill-row button {
@@ -404,7 +426,7 @@ button.danger:hover {
   background: var(--white);
   border-radius: 0;
   color: var(--text);
-  padding: 4px 6px;
+  padding: var(--sp-4);
   font-size: 11px;
   font-family: var(--font-mono);
   box-shadow: var(--shadow-sm);
@@ -414,6 +436,11 @@ button.danger:hover {
 .pill-row button:active {
   transform: translate(2px, 2px);
   box-shadow: none;
+}
+
+.pill-row button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--black);
 }
 
 .pill-row button.active {
@@ -452,11 +479,11 @@ button.danger:hover {
   background: var(--white);
   border-radius: 0;
   color: var(--text);
-  padding: 5px 10px;
+  padding: var(--sp-4) var(--sp-8);
   font-size: 11px;
   font-family: var(--font-mono);
   box-shadow: var(--shadow-sm);
-  margin-bottom: 6px;
+  margin-bottom: var(--sp-4);
   transition: transform 80ms var(--ease), box-shadow 80ms var(--ease), background 80ms var(--ease), color 80ms var(--ease);
 }
 
@@ -471,6 +498,13 @@ button.danger:hover {
 .history-controls button:active {
   transform: translate(2px, 2px);
   box-shadow: none;
+}
+
+.panel > button:focus-visible,
+.runtime-actions button:focus-visible,
+.history-controls button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--black);
 }
 
 .runtime-actions {
@@ -497,15 +531,41 @@ button.danger:hover {
   padding: 4px 8px;
 }
 
-.history-controls select {
-  background: var(--white);
-  border: 1px solid var(--black);
+/*
+ * Shared Select_Control treatment (R1 C16). Every `select` Bilo renders gets
+ * this class so height, padding, border, radius, font, and the dropdown
+ * indicator match exactly. `.sp-select` and `.history-controls select` layer
+ * only field-specific concerns (width, margin) on top — the box model, the
+ * indicator glyph, and the focus ring live here once.
+ */
+.bilo-select {
+  box-sizing: border-box;
+  appearance: none;
+  -webkit-appearance: none;
+  height: var(--sp-32);
+  border: 1px solid var(--grey-2);
   border-radius: 0;
+  background-color: var(--grey-0);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath fill='none' stroke='%230a0a0a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--sp-8) center;
+  /* The SVG has no explicit width/height, only a viewBox — without an
+     explicit background-size some browsers fall back to a much larger
+     intrinsic default, rendering the chevron oversized. Pin it to the
+     viewBox's own aspect ratio at a sane on-screen size. */
+  background-size: 10px 6px;
   color: var(--text);
-  padding: 4px 8px;
-  font-size: 11px;
   font-family: var(--font-mono);
-  box-shadow: var(--shadow-sm);
+  font-size: 12px;
+  line-height: var(--sp-32);
+  padding: 0 var(--sp-24) 0 var(--sp-8);
+  outline: none;
+  cursor: pointer;
+}
+
+.bilo-select:focus-visible {
+  border-color: var(--black);
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--black);
 }
 
 /* ── Notes sidebar section ──────────────────────────────────────── */
@@ -534,13 +594,15 @@ button.danger:hover {
   flex-shrink: 0;
 }
 
+/* Single text/glyph button, not an Icon_Label_Pair (no separate icon element
+   alongside a label — see Control_Inventory id sidebar-footer-btn). */
 .sidebar-footer-btn {
   background: transparent;
   border: none;
   color: var(--grey-4);
   font-size: 11px;
   font-family: var(--font-mono);
-  padding: 4px 6px;
+  padding: var(--sp-4) var(--sp-8);
   border-radius: 0;
   transition: color 80ms var(--ease), background 80ms var(--ease);
   cursor: pointer;
@@ -570,16 +632,26 @@ button.danger:hover {
 
 .new-note-btn {
   flex-shrink: 0;
-  white-space: nowrap;
+  /* Square, and the SAME 24x24 box as every other icon-only button in the
+     sidebar topbar row (.sidebar-icon-btn, .sidebar-search-btn) — this used
+     to be 32x32, which fixed its own aspect ratio but still read as "not
+     the same size as the other icons" sitting in the same row. The bordered/
+     shadowed treatment is kept so it still reads as the primary action, just
+     at the row's shared icon scale rather than a taller one. */
+  width: var(--sp-24);
+  height: var(--sp-24);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border: 1.5px solid var(--black);
   background: var(--white);
   color: var(--text);
   border-radius: 0;
-  padding: 7px 10px;
-  font-size: 12px;
+  padding: 0;
+  font-size: 13px;
   font-weight: 600;
   font-family: var(--font-mono);
-  text-align: left;
+  line-height: 1;
   box-shadow: var(--shadow-sm);
   transition: transform 80ms var(--ease), box-shadow 80ms var(--ease), background 80ms var(--ease);
 }
@@ -600,6 +672,8 @@ button.danger:hover {
   position: relative;
 }
 
+/* Title stacked above date, not an Icon_Label_Pair (no icon element — see
+   Control_Inventory id note-select-btn). */
 .note-select-btn {
   width: 100%;
   border: none;
@@ -621,7 +695,7 @@ button.danger:hover {
 .notes-list li.active .note-select-btn {
   background: var(--grey-2);
   border-left: 3px solid var(--black);
-  padding-left: 5px;
+  padding-left: var(--sp-4);
 }
 
 .note-select-btn strong {
@@ -643,7 +717,7 @@ button.danger:hover {
   font-size: 10px;
   color: var(--grey-3);
   font-family: var(--font-mono);
-  margin-top: 1px;
+  margin-top: 0;
 }
 
 .notes-list li.active .note-select-btn span {
@@ -662,7 +736,8 @@ button.danger:hover {
   transition: opacity 120ms;
 }
 
-.notes-list li:hover .note-item-actions {
+.notes-list li:hover .note-item-actions,
+.notes-list li:focus-within .note-item-actions {
   opacity: 1;
   pointer-events: auto;
 }
@@ -675,7 +750,16 @@ button.danger:hover {
   border: none;
   background: transparent;
   color: var(--grey-4);
-  padding: 6px 7px;
+  /* Explicit equal square box rather than padding-around-glyph — the move
+     (⇄) and delete (×) glyphs have different intrinsic widths, so padding
+     alone gave them different rendered widths (21x21 vs ~24.6x21) despite
+     sitting side by side. */
+  width: var(--sp-20);
+  height: var(--sp-20);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   font-size: 13px;
   line-height: 1;
   cursor: pointer;
@@ -686,8 +770,40 @@ button.danger:hover {
   color: var(--text);
 }
 
+.note-action-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--black);
+}
+
 .note-action-btn.danger:hover {
   color: #c0392b;
+}
+
+/*
+ * Shared Overlay_Surface treatment (R1 C18). Every Overlay_Surface
+ * (`.move-popover`, `.section-menu`, `.search-results`, `.slash-menu`) gets
+ * `.bilo-overlay` for its internal padding, and every item inside one gets
+ * `.bilo-overlay-item` for its vertical rhythm — so all four differ by no
+ * more than 1px in internal padding, item height, and the gap between
+ * consecutive items. Items that are divider-separated (as opposed to using
+ * an explicit divider element) also get `.bilo-overlay-item--divided`. Font,
+ * width, and colour stay per-surface.
+ */
+.bilo-overlay {
+  padding: var(--sp-4) 0;
+}
+
+.bilo-overlay-item {
+  padding-top: var(--sp-8);
+  padding-bottom: var(--sp-8);
+}
+
+.bilo-overlay-item--divided {
+  border-bottom: 1px solid var(--grey-2);
+}
+
+.bilo-overlay-item--divided:last-child {
+  border-bottom: none;
 }
 
 /* Move to section popover */
@@ -706,18 +822,14 @@ button.danger:hover {
 
 .move-popover button {
   border: none;
-  border-bottom: 1px solid var(--grey-2);
   background: transparent;
   color: var(--text);
   text-align: left;
-  padding: 7px 10px;
+  padding-left: var(--sp-12);
+  padding-right: var(--sp-12);
   font-size: 11px;
   font-family: var(--font-mono);
   cursor: pointer;
-}
-
-.move-popover button:last-child {
-  border-bottom: none;
 }
 
 .move-popover button:hover {
@@ -728,7 +840,7 @@ button.danger:hover {
   background: var(--grey-2);
   font-weight: 700;
   border-left: 3px solid var(--black);
-  padding-left: 7px;
+  padding-left: var(--sp-8);
 }
 
 /* Section groups — tree structure */
@@ -741,7 +853,7 @@ button.danger:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 8px 6px 14px;
+  padding: var(--sp-8) var(--sp-8) var(--sp-4) var(--sp-12);
 }
 
 /* Indent notes under their section like a tree */
@@ -752,14 +864,16 @@ button.danger:hover {
 }
 
 .section-group .notes-list .note-select-btn {
-  padding-left: 10px;
+  padding-left: var(--sp-8);
 }
 
 .section-group .notes-list li.active .note-select-btn {
   border-left: 3px solid var(--black);
-  padding-left: 7px;
+  padding-left: var(--sp-4);
 }
 
+/* Icon_Label_Pair: .section-chevron (icon) + name text (label), flex row with
+   align-items: center centres both on the row's shared horizontal centre line. */
 .section-name-btn {
   background: transparent;
   border: none;
@@ -775,7 +889,7 @@ button.danger:hover {
   flex: 1;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--sp-4);
 }
 
 .section-name-btn:hover {
@@ -804,7 +918,12 @@ button.danger:hover {
   text-transform: uppercase;
   color: var(--text);
   font-family: var(--font-mono);
-  padding: 0 0 2px;
+  padding: 0;
+}
+
+.section-name-input:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--black);
 }
 
 .section-header-actions {
@@ -823,11 +942,11 @@ button.danger:hover {
   background: transparent;
   color: var(--grey-4);
   font-size: 12px;
-  height: 22px;
+  height: var(--sp-24);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 6px;
+  padding: 0 var(--sp-4);
   line-height: 1;
   cursor: pointer;
   transition: color 100ms, background 100ms;
@@ -837,6 +956,11 @@ button.danger:hover {
 .section-action-btn:hover {
   color: var(--text);
   background: var(--grey-2);
+}
+
+.section-action-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--black);
 }
 
 /* section dropdown menu */
@@ -855,14 +979,14 @@ button.danger:hover {
   min-width: 160px;
   display: flex;
   flex-direction: column;
-  padding: 4px 0;
 }
 
 .section-menu button {
   background: transparent;
   border: none;
   text-align: left;
-  padding: 7px 14px;
+  padding-left: var(--sp-12);
+  padding-right: var(--sp-12);
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text);
@@ -876,7 +1000,7 @@ button.danger:hover {
 
 .section-menu-divider {
   border-top: 1px solid var(--grey-2);
-  margin: 3px 0;
+  margin: var(--sp-4) 0;
 }
 
 .section-menu-delete {
@@ -1077,12 +1201,16 @@ button.danger:hover {
   font-size: 11px;
   font-family: var(--font-mono);
   color: var(--text);
-  padding: 8px 10px;
+  padding: var(--sp-8);
   outline: none;
 }
 
 .jira-search-input::placeholder {
   color: var(--grey-3);
+}
+
+.jira-search-input:focus-visible {
+  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--black);
 }
 
 .jira-search-btn {
@@ -1091,7 +1219,7 @@ button.danger:hover {
   background: transparent;
   color: var(--grey-3);
   font-size: 13px;
-  padding: 0 10px;
+  padding: 0 var(--sp-8);
   cursor: pointer;
   transition: background 100ms, color 100ms;
 }
@@ -1099,6 +1227,11 @@ button.danger:hover {
 .jira-search-btn:hover {
   background: var(--grey-2);
   color: var(--text);
+}
+
+.jira-search-btn:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--black);
 }
 
 .jira-hint {
@@ -1130,11 +1263,13 @@ button.danger:hover {
   padding: 6px 10px;
 }
 
+/* Icon_Label_Pair: .jira-dot (icon) + .jira-key (label), flex row with
+   align-items: center centres both on the row's shared horizontal centre line. */
 .jira-result-header {
   display: flex;
   align-items: center;
-  gap: 5px;
-  margin-bottom: 2px;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-0);
 }
 
 .jira-dot {
@@ -1182,6 +1317,11 @@ button.danger:hover {
 .jira-add-btn:hover {
   background: var(--black);
   color: var(--white);
+}
+
+.jira-add-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--black);
 }
 
 .jira-summary {
@@ -1282,10 +1422,14 @@ button.danger:hover {
 
 /* ── Log Block ─────────────────────────────────────────────────── */
 
+/* The logBlock's block margin is twice the paragraph-to-paragraph gap
+   (--sp-8), which is what Requirement 1 criterion 9 asks for: the block has no
+   in-flow sibling margin larger than this, so the collapsed gap on either side
+   of it is --sp-16 exactly. */
 .log-block {
   position: relative;
   border-left: 3px solid var(--black);
-  margin: 20px 0;
+  margin: var(--sp-16) 0;
   padding: 0;
   background: transparent;
 }
@@ -1293,8 +1437,8 @@ button.danger:hover {
 .log-block-header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 14px 6px;
+  gap: var(--sp-8);
+  padding: var(--sp-8) var(--sp-16);
   background: var(--grey-0);
   border-bottom: 1px solid var(--grey-1);
   user-select: none;
@@ -1324,7 +1468,7 @@ button.danger:hover {
   color: var(--grey-3);
   background: transparent;
   border: 1px solid transparent;
-  padding: 2px 4px;
+  padding: 0 var(--sp-4);
   border-radius: 0;
   cursor: pointer;
   flex-shrink: 0;
@@ -1341,7 +1485,7 @@ button.danger:hover {
 }
 
 .log-block-content {
-  padding: 10px 14px 12px;
+  padding: var(--sp-8) var(--sp-16) var(--sp-12);
 }
 
 .log-block-content > *:first-child {
@@ -1901,7 +2045,7 @@ button.danger:hover {
   color: rgba(255,255,255,0.7);
   font-size: 11px;
   font-family: var(--font-mono);
-  padding: 4px 7px;
+  padding: var(--sp-4) var(--sp-8);
   cursor: pointer;
   border-radius: 2px;
   line-height: 1;
@@ -1910,6 +2054,10 @@ button.danger:hover {
 .tbl-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
 .tbl-btn-danger { color: rgba(255,100,100,0.7); }
 .tbl-btn-danger:hover { background: rgba(255,50,50,0.15); color: #ff6b6b; }
+.tbl-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--white);
+}
 
 .tbl-divider {
   width: 1px;
@@ -1959,6 +2107,11 @@ button.danger:hover {
   color: #fff;
 }
 
+.bubble-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--white);
+}
+
 /* Highlight button — yellow tint when active */
 .bubble-btn-mark.active {
   background: rgba(255, 220, 40, 0.25);
@@ -1971,11 +2124,15 @@ button.danger:hover {
   font-size: 10px;
   letter-spacing: 0.05em;
   color: rgba(255,255,255,0.55);
-  padding: 4px 9px;
+  padding: var(--sp-4) var(--sp-8);
 }
 .bubble-btn-enhance:hover {
   color: #fff;
   background: rgba(255,255,255,0.08);
+}
+.bubble-btn-enhance:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--white);
 }
 
 .bubble-divider {
@@ -2037,7 +2194,7 @@ button.danger:hover {
   background: rgba(255, 220, 30, 0.35);
   color: inherit;
   border-radius: 2px;
-  padding: 0 1px;
+  padding: 0 var(--sp-4);
 }
 
 /* ── Reminder calendar pills ─────────────────────────────────────── */
@@ -2213,6 +2370,51 @@ button.danger:hover {
 
 .note-find-close:hover {
   color: var(--black);
+}
+
+/* ── In-editor info notice (`/agent` statement) ─────────────────── */
+.editor-info-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-12);
+  padding: var(--sp-8) var(--sp-12);
+  background: var(--white);
+  border: 1.5px solid var(--black);
+  box-shadow: var(--shadow-sm);
+  margin-bottom: var(--sp-12);
+}
+
+.editor-info-text {
+  flex: 1;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.editor-info-close {
+  flex-shrink: 0;
+  height: var(--sp-24);
+  padding: 0 var(--sp-12);
+  border: 1px solid var(--black);
+  background: var(--white);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.editor-info-close:hover {
+  background: var(--grey-2);
+}
+
+.editor-info-close:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--black);
 }
 
 .editor-pane.minimal {
@@ -2569,11 +2771,11 @@ button.danger:hover {
 .jira-inline-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--sp-4);
   background: var(--white);
   border: 1.5px solid var(--black);
   border-radius: 2px;
-  padding: 1px 7px 1px 5px;
+  padding: 0 var(--sp-8) 0 var(--sp-4);
   font-family: var(--font-mono);
   font-size: 11px;
   line-height: 1.6;
@@ -2695,8 +2897,20 @@ button.danger:hover {
   min-height: 60vh;
 }
 
+/* Editor vertical rhythm (Requirement 1 criteria 8–9).
+   Every block margin below is a Spacing_Scale step, in px, not an em multiple.
+   Font sizes stay in em so the type still scales with --prose-size; the
+   *rhythm* deliberately does not, because an em margin resolves to whatever the
+   element's font size happens to be and so lands off the scale at most prose
+   sizes. Adjacent block margins collapse to the larger of the two, and the
+   larger of two Spacing_Scale values is itself a Spacing_Scale value, so every
+   rendered gap below also resolves to the scale.
+
+   The one ratio the requirement fixes: paragraph-to-paragraph is --sp-8 (the
+   paragraph's own bottom margin wins, since its top margin is 0), and
+   logBlock-to-paragraph is --sp-16 — exactly 2x, set on `.log-block`. */
 .tiptap-editor .ProseMirror p {
-  margin: 0 0 0.35em;
+  margin: 0 0 var(--sp-8);
   line-height: 1.6;
 }
 
@@ -2704,12 +2918,13 @@ button.danger:hover {
   margin-top: 0;
 }
 
-/* Headings — em units so they scale with --prose-size */
+/* Headings — em font sizes so the type scales with --prose-size; px margins so
+   the rhythm stays on the Spacing_Scale at every prose size. */
 .tiptap-editor .ProseMirror h1 {
   font-size: 1.53em;
   font-weight: 700;
   letter-spacing: -0.02em;
-  margin: 1.1em 0 0.3em;
+  margin: var(--sp-32) 0 var(--sp-8);
   line-height: 1.2;
   color: var(--text);
   font-family: var(--font-note);
@@ -2719,7 +2934,7 @@ button.danger:hover {
   font-size: 1.18em;
   font-weight: 700;
   letter-spacing: -0.01em;
-  margin: 1em 0 0.3em;
+  margin: var(--sp-20) 0 var(--sp-8);
   line-height: 1.3;
   color: var(--text);
   font-family: var(--font-note);
@@ -2728,41 +2943,54 @@ button.danger:hover {
 .tiptap-editor .ProseMirror h3 {
   font-size: 1em;
   font-weight: 700;
-  margin: 0.9em 0 0.2em;
+  margin: var(--sp-16) 0 var(--sp-4);
   line-height: 1.4;
   color: var(--text);
   font-family: var(--font-note);
 }
 
-/* Lists */
+/* Lists — the list's own block margins are on the scale too, because the first
+   and last item's margins collapse with them and the container would otherwise
+   win with an off-scale value. The inline indent stays in em: it tracks the
+   marker glyph, not the vertical rhythm. */
 .tiptap-editor .ProseMirror ul,
 .tiptap-editor .ProseMirror ol {
   padding-left: 1.4em;
-  margin: 0.4em 0 0.7em;
+  margin: var(--sp-8) 0 var(--sp-12);
 }
 
 .tiptap-editor .ProseMirror li {
-  margin: 0.2em 0;
+  margin: var(--sp-4) 0;
   line-height: 1.6;
 }
 
-/* Task list */
+/* Task list
+   Checkbox centering (Requirement 1 criteria 5–7): the label is sized to the
+   height of the Task_Item's first line box — `1em * var(--prose-line-height)`,
+   both read from the tokens in src/design/spacing.ts — and centres the checkbox
+   inside it. Because the box is derived from the rendered line box rather than
+   from a fixed offset, the two centres stay together at every prose font size,
+   however many lines the label wraps to, and at every nesting depth. The label
+   carries an explicit block size, so it does not stretch with the item: no
+   `align-items` override is needed on the `li`. */
 .tiptap-editor .ProseMirror ul[data-type='taskList'] {
   list-style: none;
-  padding-left: 0;
+  padding: 0;
 }
 
 .tiptap-editor .ProseMirror ul[data-type='taskList'] li {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 0.1em 0;
+  margin: var(--sp-4) 0;
 }
 
 .tiptap-editor .ProseMirror ul[data-type='taskList'] li > label {
   display: flex;
   align-items: center;
-  margin-top: 2px;
+  justify-content: center;
+  /* One first-line box tall, so the checkbox centre lands on the text centre. */
+  height: calc(1em * var(--prose-line-height));
+  /* Checkbox-to-text gap, logical so it holds in both text directions. */
+  margin-inline-end: var(--sp-8);
   flex-shrink: 0;
 }
 
@@ -2775,14 +3003,22 @@ button.danger:hover {
 }
 
 .tiptap-editor .ProseMirror ul[data-type='taskList'] li input[type='checkbox'] {
-  width: 14px;
-  height: 14px;
+  width: var(--checkbox-size);
+  height: var(--checkbox-size);
   border: 1.5px solid var(--black);
   border-radius: 0;
   appearance: none;
   cursor: pointer;
   flex-shrink: 0;
   background: var(--white);
+  /* Drop the user-agent checkbox margin so the label's margin-inline-end is the
+     whole checkbox-to-text gap. */
+  margin: 0;
+  /* Centres the checkmark glyph below without a fixed offset. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
 }
 
 .tiptap-editor .ProseMirror ul[data-type='taskList'] li input[type='checkbox']:checked {
@@ -2790,17 +3026,21 @@ button.danger:hover {
   border-color: var(--black);
 }
 
-/* Draw checkmark via pseudo-element */
+.tiptap-editor .ProseMirror ul[data-type='taskList'] li input[type='checkbox']:focus-visible {
+  outline: var(--focus-ring-width) solid var(--black);
+  outline-offset: 2px;
+}
+
+/* Draw checkmark via pseudo-element — sized as a proportion of the checkbox, so
+   it follows --checkbox-size and carries no fixed px offset of its own. */
 .tiptap-editor .ProseMirror ul[data-type='taskList'] li input[type='checkbox']:checked::after {
   content: '';
-  display: block;
-  width: 4px;
-  height: 7px;
+  width: 34%;
+  height: 60%;
   border: 2px solid var(--white);
   border-top: none;
   border-left: none;
-  transform: rotate(45deg) translate(1px, -1px);
-  margin: 1px auto 0;
+  transform: rotate(45deg) translateY(-6%);
 }
 
 .tiptap-editor .ProseMirror ul[data-type='taskList'] li[data-checked='true'] > div {
@@ -2808,10 +3048,12 @@ button.danger:hover {
   color: var(--grey-3);
 }
 
-/* Support nesting */
+/* Support nesting — one Spacing_Scale step per depth, from the parent item's
+   text edge, expressed logically so the step runs inline-start in both
+   directions. */
 .tiptap-editor .ProseMirror ul[data-type='taskList'] li > div > ul[data-type='taskList'] {
-  margin-left: 20px;
-  margin-top: 4px;
+  margin-inline-start: var(--sp-20);
+  margin-block-start: var(--sp-4);
 }
 
 /* Blockquote */
@@ -2829,7 +3071,7 @@ button.danger:hover {
   font-size: 14px;
   background: var(--grey-1);
   border: 1px solid var(--grey-2);
-  padding: 1px 4px;
+  padding: 0 var(--sp-4);
   border-radius: 0;
 }
 
@@ -2837,7 +3079,7 @@ button.danger:hover {
   background: var(--grey-1);
   border: 1px solid var(--black);
   box-shadow: var(--shadow-sm);
-  padding: 12px 14px;
+  padding: var(--sp-12) var(--sp-16);
   margin: 0.7em 0;
   overflow-x: auto;
 }
@@ -2877,7 +3119,7 @@ button.danger:hover {
 .tiptap-editor .ProseMirror th,
 .tiptap-editor .ProseMirror td {
   border: 1px solid var(--black);
-  padding: 7px 10px;
+  padding: var(--sp-8) var(--sp-12);
   text-align: left;
   vertical-align: top;
   min-width: 80px;
@@ -2909,7 +3151,7 @@ button.danger:hover {
   border: 1px solid var(--black);
   box-shadow: 3px 3px 0 #5a5855;
   min-width: 220px;
-  max-height: 300px;
+  max-height: calc(var(--sp-64) * 4 + var(--sp-40));
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -2918,19 +3160,15 @@ button.danger:hover {
 .slash-menu-item {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: var(--sp-8);
   border: none;
-  border-bottom: 1px solid var(--grey-2);
   background: transparent;
-  padding: 8px 12px;
+  padding-left: var(--sp-12);
+  padding-right: var(--sp-12);
   text-align: left;
   cursor: pointer;
   width: 100%;
   transition: background 80ms;
-}
-
-.slash-menu-item:last-child {
-  border-bottom: none;
 }
 
 .slash-menu-item:hover,
@@ -2940,7 +3178,7 @@ button.danger:hover {
 
 .slash-menu-item.selected {
   border-left: 3px solid var(--black);
-  padding-left: 9px;
+  padding-left: var(--sp-8);
 }
 
 .slash-menu-label {
@@ -2964,198 +3202,10 @@ button.danger:hover {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--grey-3);
-  padding: 6px 12px 3px;
+  padding: var(--sp-8) var(--sp-12) var(--sp-4);
   border-top: 1px solid var(--grey-2);
   user-select: none;
   pointer-events: none;
-}
-
-/* ── Inline AI organize bar ─────────────────────────────────────── */
-
-.organize-bar--thinking .organize-bar-header span {
-  opacity: 0.5;
-  font-style: italic;
-}
-
-.organize-bar--error {
-  border-color: var(--black);
-  background: var(--white);
-}
-
-.organize-error-msg {
-  font-size: 0.78rem;
-  line-height: 1.55;
-  color: var(--text);
-  margin: 0;
-}
-
-.organize-error-msg code {
-  display: inline-block;
-  font-family: var(--font-mono);
-  background: var(--grey-2);
-  border: 1px solid var(--grey-3);
-  padding: 0.1em 0.4em;
-  border-radius: 2px;
-  font-size: 0.85em;
-  margin-top: 0.2em;
-}
-
-.organize-error-msg a {
-  color: var(--text);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.organize-bar {
-  margin-top: 28px;
-  border: 1px solid var(--black);
-  box-shadow: var(--shadow-md);
-  background: var(--white);
-}
-
-.ai-answer-panel {
-  border-top: 1.5px solid var(--grey-3);
-  background: var(--grey-0);
-}
-
-.ai-answer-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 14px;
-  border-bottom: 1px solid var(--grey-2);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--grey-5);
-}
-
-.ai-answer-header > span { font-weight: 600; letter-spacing: 0.04em; }
-
-.ai-answer-actions { display: flex; gap: 6px; }
-
-.ai-answer-body {
-  padding: 10px 14px;
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--black);
-  white-space: pre-wrap;
-  max-height: 180px;
-  overflow-y: auto;
-}
-
-.organize-bar-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--grey-2);
-  background: var(--grey-1);
-}
-
-.organize-bar-header > span {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.10em;
-  text-transform: uppercase;
-  color: var(--grey-4);
-  font-family: var(--font-mono);
-}
-
-.organize-bar-actions {
-  display: flex;
-  gap: 6px;
-}
-
-.organize-accept,
-.organize-discard {
-  border: 1px solid var(--black);
-  border-radius: 0;
-  font-size: 11px;
-  font-family: var(--font-mono);
-  padding: 3px 10px;
-  box-shadow: var(--shadow-sm);
-  transition: transform 80ms var(--ease), box-shadow 80ms var(--ease), background 80ms var(--ease);
-}
-
-.organize-accept {
-  background: var(--black);
-  color: var(--white);
-  box-shadow: 2px 2px 0 var(--grey-3);
-}
-
-.organize-accept:hover {
-  background: var(--grey-4);
-}
-
-.organize-accept:active,
-.organize-discard:active {
-  transform: translate(2px, 2px);
-  box-shadow: none;
-}
-
-.organize-discard {
-  background: var(--white);
-  color: var(--text);
-}
-
-.organize-discard:hover {
-  background: var(--grey-2);
-}
-
-.organize-bar-body {
-  padding: 12px 14px;
-  max-height: 200px;
-  overflow-y: auto;
-}
-
-.organize-bar-preview {
-  font-family: var(--font-note);
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--grey-4);
-  word-break: break-word;
-}
-
-.organize-bar-preview p { margin: 0 0 6px; }
-.organize-bar-preview h1,
-.organize-bar-preview h2,
-.organize-bar-preview h3 {
-  font-size: 13px;
-  font-weight: 700;
-  margin: 8px 0 4px;
-  color: var(--text);
-}
-.organize-bar-preview ul,
-.organize-bar-preview ol {
-  margin: 0 0 6px;
-  padding-left: 18px;
-}
-.organize-bar-preview li { margin-bottom: 2px; }
-.organize-bar-preview table {
-  border-collapse: collapse;
-  font-size: 11px;
-  margin: 6px 0;
-  width: 100%;
-}
-.organize-bar-preview th,
-.organize-bar-preview td {
-  border: 1px solid var(--grey-3);
-  padding: 3px 7px;
-  text-align: left;
-}
-.organize-bar-preview th { background: var(--grey-2); font-weight: 700; }
-.organize-bar-preview code {
-  background: var(--grey-2);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  padding: 1px 4px;
-}
-.organize-bar-preview pre {
-  background: var(--grey-2);
-  padding: 8px;
-  font-size: 11px;
-  overflow-x: auto;
-  margin: 6px 0;
 }
 
 /* ── Responsive ─────────────────────────────────────────────────── */
@@ -3207,7 +3257,7 @@ button.danger:hover {
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  padding: 5px 8px;
+  padding: var(--sp-4) var(--sp-8);
   cursor: pointer;
   transition: background 100ms, color 100ms;
 }
@@ -3224,6 +3274,15 @@ button.danger:hover {
 .sidebar-tab.active {
   background: var(--black);
   color: var(--white);
+}
+
+.sidebar-tab:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--black);
+}
+
+.sidebar-tab.active:focus-visible {
+  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--white);
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -3294,10 +3353,13 @@ button.danger:hover {
   border: 1px solid var(--grey-3);
   background: transparent;
   color: var(--text);
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1;
-  width: 28px;
-  height: 28px;
+  /* Same 24x24 icon-button scale as .cal-zoom-btn (same header row) and the
+     sidebar's icon-only buttons — was a bare 28px, off the Spacing_Scale
+     and mismatched against .cal-zoom-btn's 26px in the same row. */
+  width: var(--sp-24);
+  height: var(--sp-24);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3383,8 +3445,9 @@ button.danger:hover {
   color: var(--text);
   font-size: 14px;
   font-weight: 700;
-  width: 26px;
-  height: 26px;
+  /* Same 24x24 icon-button scale as .cal-nav-btn — was a bare 26px. */
+  width: var(--sp-24);
+  height: var(--sp-24);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3944,7 +4007,14 @@ button.danger:hover {
   cursor: pointer;
   font-size: 9px;
   color: var(--grey-4);
-  padding: 2px 4px;
+  /* Explicit square box instead of padding-around-glyph (the ▲/▼ glyphs
+     don't balance to a square under asymmetric 2px/4px padding). */
+  width: var(--sp-20);
+  height: var(--sp-20);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   flex-shrink: 0;
   transition: color 100ms;
 }
@@ -4008,325 +4078,6 @@ button.danger:hover {
   color: var(--grey-3);
   margin: 0;
   padding: 20px 0;
-}
-
-/* ═══════════════════════════════════════════════════════════════
-   AI QUERY BAR (/ai command)
-   ═══════════════════════════════════════════════════════════════ */
-
-.ai-query-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  border-top: 1px solid var(--grey-1);
-  background: var(--grey-0);
-  flex-shrink: 0;
-  position: relative;
-  overflow: hidden;
-}
-
-/* Animated top-edge line while loading */
-.ai-query-bar--loading::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: -50%;
-  width: 50%;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--black), transparent);
-  animation: ai-query-sweep 1.4s ease-in-out infinite;
-}
-
-@keyframes ai-query-sweep {
-  0%   { left: -50%; }
-  100% { left: 120%; }
-}
-
-/* The optional progress bar element (can be used as child) */
-.ai-query-progress {
-  display: none; /* handled by ::before pseudo */
-}
-
-.ai-query-prompt {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--grey-4);
-  letter-spacing: 0.06em;
-  flex-shrink: 0;
-  text-transform: uppercase;
-}
-
-.ai-query-input {
-  flex: 1;
-  border: none;
-  border-bottom: 1px solid var(--grey-2);
-  background: transparent;
-  color: var(--text);
-  font-family: var(--font-note);
-  font-size: 14px;
-  padding: 2px 0;
-  outline: none;
-  transition: border-color 120ms;
-}
-
-.ai-query-input:focus {
-  border-bottom-color: var(--black);
-}
-
-.ai-query-input:disabled {
-  color: var(--grey-3);
-}
-
-.ai-query-close {
-  border: none;
-  background: transparent;
-  color: var(--grey-3);
-  font-size: 13px;
-  cursor: pointer;
-  padding: 2px 4px;
-  flex-shrink: 0;
-  line-height: 1;
-  transition: color 80ms;
-}
-
-.ai-query-close:hover {
-  color: var(--black);
-}
-
-/* Cancel button shown during loading */
-.ai-query-cancel {
-  border: 1px solid var(--grey-2);
-  background: transparent;
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  padding: 3px 10px;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background 80ms, color 80ms;
-}
-
-.ai-query-cancel:hover {
-  background: var(--black);
-  color: var(--white);
-  border-color: var(--black);
-}
-
-/* Enhance mode — selected text chip */
-.ai-query-bar--enhance .ai-query-prompt {
-  color: var(--black);
-}
-
-.ai-query-context-chip {
-  font-family: var(--font-note);
-  font-size: 11px;
-  font-style: italic;
-  color: var(--grey-4);
-  background: var(--grey-1);
-  border: 1px solid var(--grey-2);
-  padding: 1px 7px;
-  flex-shrink: 0;
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Insert button — same base style as discard (lighter, no fill) */
-.ai-answer-insert {
-  background: var(--white) !important;
-  color: var(--text) !important;
-  box-shadow: none !important;
-}
-
-.ai-answer-insert:hover {
-  background: var(--grey-1) !important;
-}
-
-
-/* ═══════════════════════════════════════════════════════════════
-   GROUPING PREVIEW MODAL
-   ═══════════════════════════════════════════════════════════════ */
-
-.grouping-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.grouping-modal {
-  background: var(--white);
-  border: 2px solid var(--black);
-  box-shadow: 6px 6px 0 var(--black);
-  width: min(640px, 92vw);
-  max-height: 80vh;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.grouping-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 18px;
-  border-bottom: 2px solid var(--black);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  flex-shrink: 0;
-}
-
-.grouping-actions {
-  display: flex;
-  gap: 8px;
-}
-
-.grouping-btn {
-  border: 1px solid var(--grey-3);
-  background: transparent;
-  color: var(--grey-4);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  padding: 4px 8px;
-  cursor: pointer;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.grouping-btn:hover {
-  background: var(--grey-2);
-  color: var(--text);
-}
-
-.grouping-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.grouping-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--grey-2);
-  cursor: pointer;
-  transition: background 100ms;
-}
-
-.grouping-row.accepted {
-  border-color: var(--black);
-  background: var(--grey-1);
-}
-
-.grouping-row.skipped {
-  opacity: 0.5;
-}
-
-.grouping-row:hover {
-  background: var(--grey-2);
-}
-
-.grouping-check {
-  font-family: var(--font-mono);
-  font-size: 14px;
-  font-weight: 700;
-  flex-shrink: 0;
-  width: 20px;
-  text-align: center;
-}
-
-.grouping-row-content {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  flex: 1;
-  min-width: 0;
-}
-
-.grouping-note-title {
-  font-family: var(--font-note);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.grouping-arrow {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--grey-4);
-}
-
-.grouping-reason {
-  font-family: var(--font-note);
-  font-size: 11px;
-  color: var(--grey-4);
-  font-style: italic;
-}
-
-.grouping-footer {
-  display: flex;
-  gap: 8px;
-  padding: 14px 18px;
-  border-top: 2px solid var(--black);
-  flex-shrink: 0;
-}
-
-.grouping-apply {
-  border: 2px solid var(--black);
-  background: var(--black);
-  color: var(--white);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 8px 20px;
-  cursor: pointer;
-  box-shadow: 2px 2px 0 var(--grey-4);
-  transition: all 100ms;
-}
-
-.grouping-apply:hover:not(:disabled) {
-  box-shadow: 4px 4px 0 var(--grey-4);
-  transform: translate(-1px, -1px);
-}
-
-.grouping-apply:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-  box-shadow: none;
-}
-
-.grouping-discard {
-  border: 1px solid var(--grey-3);
-  background: transparent;
-  color: var(--grey-4);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  padding: 8px 16px;
-  cursor: pointer;
-}
-
-.grouping-discard:hover {
-  background: var(--grey-2);
-  color: var(--text);
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -4467,7 +4218,7 @@ button.danger:hover {
   color: var(--text);
   font-family: var(--font-mono);
   font-size: 11px;
-  padding: 5px 10px;
+  padding: var(--sp-4) var(--sp-8);
   outline: none;
   width: 160px;
   transition: border-color 100ms, width 150ms;
@@ -4477,6 +4228,10 @@ button.danger:hover {
   border-color: var(--black);
   width: 220px;
   background: var(--white);
+}
+
+.sp-search:focus-visible {
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--black);
 }
 
 .sp-search::placeholder { color: var(--grey-3); }
@@ -4499,6 +4254,11 @@ button.danger:hover {
 
 .settings-page-back:hover {
   color: var(--black);
+}
+
+.settings-page-back:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--black);
 }
 
 .settings-page-body {
@@ -4586,11 +4346,15 @@ button.danger:hover {
   color: var(--text);
   font-family: var(--font-mono);
   font-size: 12px;
-  padding: 8px 10px;
+  padding: var(--sp-8);
   outline: none;
   width: 100%;
   box-sizing: border-box;
   transition: border-color 100ms;
+}
+
+.sp-input:focus-visible {
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--black);
 }
 
 .sp-input:focus {
@@ -4604,15 +4368,7 @@ button.danger:hover {
 }
 
 .sp-select {
-  border: 1px solid var(--grey-2);
-  border-radius: 0;
-  background: var(--grey-0);
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  padding: 7px 10px;
-  outline: none;
-  cursor: pointer;
+  width: 100%;
 }
 
 .sp-hint {
@@ -4725,7 +4481,7 @@ button.danger:hover {
   font-weight: 600;
   letter-spacing: 0.07em;
   text-transform: uppercase;
-  padding: 7px 16px;
+  padding: var(--sp-8) var(--sp-16);
   cursor: pointer;
   transition: background 100ms, border-color 100ms, color 100ms, box-shadow 100ms;
 }
@@ -4748,6 +4504,11 @@ button.danger:hover {
 .sp-btn:disabled {
   opacity: 0.35;
   cursor: not-allowed;
+}
+
+.sp-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--black);
 }
 
 .sp-btn-primary {
@@ -4792,10 +4553,12 @@ button.danger:hover {
   border-top: 1px solid var(--grey-1);
 }
 
+/* Icon_Label_Pair: .sp-toggle-check (icon) + text label, flex row with
+   align-items: center centres both on the row's shared horizontal centre line. */
 .sp-toggle-label {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-8);
   cursor: pointer;
   font-family: var(--font-mono);
   font-size: 11px;
@@ -4804,52 +4567,15 @@ button.danger:hover {
 
 .sp-toggle-check {
   accent-color: var(--black);
-  width: 13px;
-  height: 13px;
+  width: var(--sp-16);
+  height: var(--sp-16);
   cursor: pointer;
 }
 
-/* Agent selector toggle */
-.sp-agent-toggle {
-  display: flex;
-  gap: 4px;
+.sp-toggle-check:focus-visible {
+  outline: var(--focus-ring-width) solid var(--black);
+  outline-offset: 1px;
 }
-
-.sp-agent-btn {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid var(--grey-2);
-  background: var(--white);
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  padding: 5px 14px;
-  cursor: pointer;
-  transition: background 80ms, border-color 80ms;
-  letter-spacing: 0.04em;
-}
-
-.sp-agent-btn:hover { border-color: var(--black); background: var(--grey-1); }
-
-.sp-agent-btn.active {
-  background: var(--black);
-  color: var(--white);
-  border-color: var(--black);
-}
-
-.sp-agent-btn.unavailable { opacity: 0.45; }
-
-.sp-agent-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.sp-agent-dot--ok  { background: #4ade80; }
-.sp-agent-dot--err { background: #f87171; }
-.sp-agent-dot--on  { background: #4ade80; }
 
 .sp-gd-status {
   display: flex;
@@ -4861,7 +4587,7 @@ button.danger:hover {
 }
 
 .sp-btn-sm {
-  padding: 3px 10px;
+  padding: var(--sp-4) var(--sp-8);
   font-size: 0.78rem;
 }
 
@@ -5015,12 +4741,14 @@ details[open] .sp-guide-summary::before { content: '▼ '; }
   font-family: var(--font-mono);
 }
 
+/* Icon_Label_Pair: .search-icon (icon) + .search-input (label), flex row with
+   align-items: center centres both on the row's shared horizontal centre line. */
 .search-input-row {
   display: flex;
   align-items: center;
   border-bottom: 1.5px solid var(--grey-2);
-  padding: 0 12px;
-  gap: 8px;
+  padding: 0 var(--sp-12);
+  gap: var(--sp-8);
 }
 
 .search-icon {
@@ -5038,11 +4766,15 @@ details[open] .sp-guide-summary::before { content: '▼ '; }
   font-size: 15px;
   color: var(--text);
   background: transparent;
-  padding: 14px 0;
+  padding: var(--sp-16) 0;
 }
 
 .search-input::placeholder {
   color: var(--grey-3);
+}
+
+.search-input:focus-visible {
+  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--black);
 }
 
 .search-clear {
@@ -5051,12 +4783,17 @@ details[open] .sp-guide-summary::before { content: '▼ '; }
   color: var(--grey-3);
   font-size: 18px;
   cursor: pointer;
-  padding: 0 2px;
+  padding: 0 var(--sp-4);
   line-height: 1;
   flex-shrink: 0;
 }
 
 .search-clear:hover { color: var(--text); }
+
+.search-clear:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--black);
+}
 
 .search-esc {
   border: 1px solid var(--grey-2);
@@ -5064,29 +4801,32 @@ details[open] .sp-guide-summary::before { content: '▼ '; }
   color: var(--grey-3);
   font-family: var(--font-mono);
   font-size: 10px;
-  padding: 2px 6px;
+  padding: var(--sp-4) var(--sp-8);
   cursor: pointer;
   flex-shrink: 0;
 }
 
 .search-esc:hover { color: var(--text); }
 
+.search-esc:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--black);
+}
+
 /* Results */
 
 .search-results {
-  max-height: 420px;
+  max-height: calc(var(--sp-64) * 6 + var(--sp-32));
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 .search-result-row {
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--grey-1);
+  padding-left: var(--sp-12);
+  padding-right: var(--sp-12);
   cursor: pointer;
   transition: background 0.08s;
 }
-
-.search-result-row:last-child { border-bottom: none; }
 
 .search-result-row:hover,
 .search-result-row.selected {
@@ -5095,9 +4835,11 @@ details[open] .sp-guide-summary::before { content: '▼ '; }
 
 .search-result-row.selected {
   border-left: 3px solid var(--black);
-  padding-left: 11px;
+  padding-left: var(--sp-8);
 }
 
+/* Title text + section/key text, not an Icon_Label_Pair (no icon element —
+   see Control_Inventory id search-result-row). */
 .search-result-top {
   display: flex;
   align-items: baseline;
@@ -5197,13 +4939,21 @@ details[open] .sp-guide-summary::before { content: '▼ '; }
 
 /* Sidebar search button */
 
+/* Fixed, equal width/height — same square treatment as .sidebar-icon-btn,
+   since it sits in the same topbar row (criterion: every icon-only button
+   in a row reads as the same size). */
 .sidebar-search-btn {
-  font-size: 17px;
+  width: var(--sp-24);
+  height: var(--sp-24);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
   border: none;
   background: transparent;
   color: var(--grey-3);
   cursor: pointer;
-  padding: 2px 5px;
+  padding: 0;
   line-height: 1;
 }
 
@@ -5266,4 +5016,402 @@ details[open] .sp-guide-summary::before { content: '▼ '; }
 
 .reminder-picker-confirm:hover {
   background: var(--grey-5, #111);
+}
+
+
+/* ── In-app dialog (ConfirmDialog) ──────────────────────────────── */
+.bilo-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-24);
+  background: rgba(10, 10, 10, 0.28);
+}
+
+.bilo-dialog {
+  width: min(420px, 100%);
+  background: var(--white);
+  border: 1.5px solid var(--black);
+  box-shadow: 4px 4px 0 var(--black);
+  padding: var(--sp-20) var(--sp-24) var(--sp-16);
+  animation: bilo-dialog-in 120ms var(--ease);
+}
+
+.bilo-dialog-title {
+  margin: 0 0 var(--sp-8);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.bilo-dialog-body p {
+  margin: 0 0 var(--sp-8);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--grey-4);
+}
+
+.bilo-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-8);
+  margin-top: var(--sp-16);
+}
+
+.bilo-dialog-btn {
+  height: var(--sp-32);
+  padding: 0 var(--sp-16);
+  border: 1.5px solid var(--black);
+  background: var(--white);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 80ms var(--ease), box-shadow 80ms var(--ease);
+}
+
+.bilo-dialog-btn:hover { background: var(--grey-0); }
+
+.bilo-dialog-btn--primary {
+  background: var(--black);
+  color: var(--white);
+  box-shadow: var(--shadow-sm);
+}
+
+.bilo-dialog-btn--primary:hover { background: var(--grey-4); }
+
+.bilo-dialog-btn--danger {
+  background: #a3271c;
+  border-color: #a3271c;
+}
+
+.bilo-dialog-btn--danger:hover { background: #8a1f16; }
+
+.bilo-dialog-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--white), 0 0 0 calc(var(--focus-ring-width) * 2) var(--black);
+}
+
+@keyframes bilo-dialog-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ── Undo notice (UndoNotice) ───────────────────────────────────── */
+.bilo-notice {
+  position: fixed;
+  left: 50%;
+  bottom: var(--sp-24);
+  transform: translateX(-50%);
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-12);
+  max-width: min(520px, calc(100vw - 48px));
+  padding: var(--sp-8) var(--sp-8) var(--sp-8) var(--sp-16);
+  background: var(--black);
+  color: var(--white);
+  border: 1.5px solid var(--black);
+  box-shadow: var(--shadow-md);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  animation: bilo-notice-in 160ms var(--ease);
+}
+
+.bilo-notice-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bilo-notice-action {
+  flex-shrink: 0;
+  height: var(--sp-24);
+  padding: 0 var(--sp-12);
+  border: 1px solid var(--white);
+  background: transparent;
+  color: var(--white);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.bilo-notice-action:hover { background: var(--white); color: var(--black); }
+
+.bilo-notice-close {
+  flex-shrink: 0;
+  width: var(--sp-24);
+  height: var(--sp-24);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--grey-2);
+  cursor: pointer;
+}
+
+.bilo-notice-close:hover { color: var(--white); }
+
+.bilo-notice-action:focus-visible,
+.bilo-notice-close:focus-visible {
+  outline: var(--focus-ring-width) solid var(--white);
+  outline-offset: 1px;
+}
+
+@keyframes bilo-notice-in {
+  from { opacity: 0; transform: translate(-50%, 6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* ── Empty states ───────────────────────────────────────────────── */
+.workspace-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-12);
+  padding: var(--sp-48) var(--sp-24);
+  text-align: center;
+}
+
+.workspace-empty-title {
+  margin: 0;
+  font-family: var(--font-note);
+  font-size: 26px;
+  font-weight: 400;
+  color: var(--text);
+}
+
+.workspace-empty-text {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  color: var(--grey-4);
+}
+
+.workspace-empty-actions {
+  display: flex;
+  gap: var(--sp-8);
+  margin-top: var(--sp-8);
+}
+
+.sidebar-empty {
+  margin: var(--sp-16) var(--sp-12);
+  padding: var(--sp-16);
+  border: 1px dashed var(--grey-2);
+  text-align: center;
+}
+
+.sidebar-empty p {
+  margin: 0 0 var(--sp-12);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--grey-4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bilo-dialog,
+  .bilo-notice {
+    animation: none;
+  }
+}
+
+/* ── Sidebar footer: actions left, settings gear right ─────────── */
+.sidebar-footer {
+  justify-content: flex-start;
+}
+.sidebar-footer-btn.settings-gear {
+  margin-left: auto;
+}
+.sidebar-footer-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ── Focus bar ──────────────────────────────────────────────────── */
+.focus-bar {
+  position: fixed;
+  top: var(--sp-12);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  max-width: min(720px, calc(100vw - 120px));
+  height: var(--sp-32);
+  padding: 0 var(--sp-4) 0 var(--sp-12);
+  background: var(--white);
+  border: 1.5px solid var(--black);
+  box-shadow: var(--shadow-sm);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text);
+}
+.focus-bar--over {
+  background: var(--grey-0);
+}
+.focus-bar-label {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 10px;
+  color: var(--grey-4);
+}
+.focus-bar-goal {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+}
+.focus-bar-goal:disabled {
+  cursor: default;
+}
+.focus-bar-time,
+.focus-bar-parked {
+  white-space: nowrap;
+  color: var(--grey-4);
+}
+.focus-bar-btn {
+  height: var(--sp-24);
+  padding: 0 var(--sp-8);
+  border: 1px solid var(--black);
+  background: var(--white);
+  font: inherit;
+  cursor: pointer;
+}
+.focus-bar-btn:hover {
+  background: var(--grey-0);
+}
+.focus-bar-btn:focus-visible,
+.focus-bar-goal:focus-visible,
+.focus-bar-input:focus-visible {
+  outline: var(--focus-ring-width) solid var(--black);
+  outline-offset: 2px;
+}
+.focus-bar-park-form {
+  display: flex;
+}
+.focus-bar-input {
+  width: 240px;
+  height: var(--sp-24);
+  padding: 0 var(--sp-8);
+  border: 1px solid var(--black);
+  font: inherit;
+}
+.focus-dialog-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+}
+.focus-dialog-durations {
+  display: flex;
+  gap: var(--sp-8);
+}
+
+/* ── Settings → Agent ───────────────────────────────────────────── */
+.agent-status {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--grey-4);
+}
+.agent-status-mark {
+  font-size: 12px;
+}
+.agent-status-mark--on {
+  color: var(--text);
+}
+.agent-copy-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+.agent-copy-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-8);
+}
+.agent-code {
+  margin: 0;
+  padding: var(--sp-8) var(--sp-12);
+  background: var(--grey-0);
+  border: 1px solid var(--grey-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+}
+.agent-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-8) var(--sp-16);
+}
+.agent-skill-text {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  min-height: 320px;
+}
+.agent-install {
+  margin-top: var(--sp-16);
+}
+.agent-installs,
+.agent-activity {
+  list-style: none;
+  margin: var(--sp-8) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  font-size: 12px;
+}
+.agent-installs li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-8);
+}
+.agent-activity li {
+  display: grid;
+  grid-template-columns: var(--sp-16) 1fr auto;
+  gap: var(--sp-8);
+  align-items: baseline;
+  padding: var(--sp-4) 0;
+  border-bottom: 1px solid var(--grey-2);
+}
+.agent-activity-mark {
+  font-family: var(--font-mono);
+}
+.agent-activity--failed .agent-activity-text {
+  color: var(--grey-4);
+}
+.agent-activity-reason {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.agent-activity-time {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--grey-4);
+  white-space: nowrap;
 }

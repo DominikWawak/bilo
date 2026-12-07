@@ -1,0 +1,4 @@
+{
+  "note": "TEMPORARY. Spacing_Scale violations that exist in the committed stylesheets today. Tasks 4.1, 4.2, 5.1, 5.2, 5.3 and 5.4 remove them; this list must reach zero entries by the Phase A checkpoint (task 6). It may only ever shrink: cssAudit.test.ts fails on any violation absent from this list AND on any entry here that no longer violates. Keyed by file + selector + property + value + occurrence count; no line numbers, so ordinary edits to App.css do not churn it. task is the spec task expected to remove the entry, inferred from which Control_Inventory entry (or the Note_Editor) put the rule in scope.",
+  "entries": []
+}

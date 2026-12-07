@@ -1,11 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Editor } from '@tiptap/react'
-import { TiptapEditor } from './TiptapEditor'
-import { markdownToHtml, aiResponseToTiptapHtml } from './editorUtils'
+import { AGENT_INFO_EVENT, AGENT_INFO_STATEMENT, TiptapEditor } from './TiptapEditor'
 import type { Note, Section } from './model'
-import type { AIServiceSettings } from '../ai/aiService'
-
-type EnhanceContext = { text: string; from: number; to: number }
 
 const formatNoteDate = (timestamp: number): string => {
   const d = new Date(timestamp)
@@ -22,78 +18,9 @@ const formatNoteDate = (timestamp: number): string => {
 type EditorPaneProps = {
   note: Note
   sections: Section[]
-  aiSettings: AIServiceSettings
-  personalContext?: string
   onBodyChange: (value: string) => void
   onTitleChange?: (title: string) => void
-  onOrganizeRequest?: () => void
-  onAiQuery?: (question: string) => Promise<string>
-  organizePreviewBody?: string | null
-  organizeError?: string | null
-  onAcceptOrganize?: () => void
-  onDismissOrganize?: () => void
   disabled?: boolean
-}
-
-
-/* ── AI Query Bar ──────────────────────────────────────────────── */
-
-type AIQueryBarProps = {
-  onSubmit: (q: string) => void
-  onClose: () => void
-  isLoading: boolean
-  enhanceCtx?: EnhanceContext | null
-}
-
-const AIQueryBar = ({ onSubmit, onClose, isLoading, enhanceCtx }: AIQueryBarProps) => {
-  const [value, setValue] = useState('')
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && value.trim()) {
-      e.preventDefault()
-      onSubmit(value.trim())
-    }
-    if (e.key === 'Escape') {
-      onClose()
-    }
-  }
-
-  const snippet = enhanceCtx
-    ? (enhanceCtx.text.length > 60 ? enhanceCtx.text.slice(0, 60) + '…' : enhanceCtx.text)
-    : null
-
-  return (
-    <div className={`ai-query-bar${isLoading ? ' ai-query-bar--loading' : ''}${enhanceCtx ? ' ai-query-bar--enhance' : ''}`}>
-      <span className="ai-query-prompt">{enhanceCtx ? '✦' : '/ai'}</span>
-      {snippet && !isLoading && (
-        <span className="ai-query-context-chip" title={enhanceCtx?.text}>"{snippet}"</span>
-      )}
-      <input
-        ref={inputRef}
-        autoFocus
-        type="text"
-        className="ai-query-input"
-        placeholder={isLoading ? '' : enhanceCtx ? 'What should I do with this? (↵ send · Esc close)' : 'Ask about your notes… (↵ send · Esc close)'}
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={handleKeyDown}
-        disabled={isLoading}
-      />
-      {isLoading ? (
-        <button
-          type="button"
-          className="ai-query-cancel"
-          onClick={onClose}
-          title="Cancel (Esc)"
-        >
-          Cancel
-        </button>
-      ) : (
-        <button type="button" className="ai-query-close" onClick={onClose} title="Close (Esc)">✕</button>
-      )}
-    </div>
-  )
 }
 
 /* ── EditorPane ────────────────────────────────────────────────── */
@@ -101,44 +28,50 @@ const AIQueryBar = ({ onSubmit, onClose, isLoading, enhanceCtx }: AIQueryBarProp
 export const EditorPane = ({
   note,
   sections: _sections,
-  aiSettings: _aiSettings,
-  personalContext: _personalContext,
   onBodyChange,
   onTitleChange,
-  onOrganizeRequest,
-  onAiQuery,
-  organizePreviewBody = null,
-  organizeError = null,
-  onAcceptOrganize,
-  onDismissOrganize,
   disabled = false,
 }: EditorPaneProps) => {
   const editorRef = useRef<Editor | null>(null)
   const titleInputRef = useRef<HTMLTextAreaElement>(null)
-  const [aiQueryOpen, setAiQueryOpen] = useState(false)
-  const [aiQueryLoading, setAiQueryLoading] = useState(false)
   const [proseSize, setProseSize] = useState<number>(() => {
     const saved = localStorage.getItem('bilo-prose-size')
     return saved ? Number(saved) : 17
   })
-  const [aiAnswer, setAiAnswer] = useState<string | null>(null)
   const [findOpen, setFindOpen] = useState(false)
   const [findQuery, setFindQuery] = useState('')
   const findInputRef = useRef<HTMLInputElement>(null)
   const [localTitle, setLocalTitle] = useState(note.title === 'Untitled' ? '' : note.title)
-  // Enhance context: set when user clicks Enhance on a selection
-  const [enhanceCtx, setEnhanceCtx] = useState<EnhanceContext | null>(null)
+  const [agentInfoOpen, setAgentInfoOpen] = useState(false)
+  const agentInfoCloseRef = useRef<HTMLButtonElement>(null)
 
-  // When the active note changes: sync title and clear stale positional enhance context.
-  // We intentionally keep aiQueryLoading/aiAnswer alive so the user can come back
-  // to the result after switching notes and back.
+  // `/agent` slash entry (app-polish 5.2): show the statement inside the
+  // editor. Focus moves to the notice's Close button, so keystrokes cannot
+  // reach the note while it is shown; closing returns focus to the editor,
+  // whose selection (the caret where `/agent` was typed) is unchanged.
+  useEffect(() => {
+    const open = () => setAgentInfoOpen(true)
+    window.addEventListener(AGENT_INFO_EVENT, open)
+    return () => window.removeEventListener(AGENT_INFO_EVENT, open)
+  }, [])
+  useEffect(() => {
+    if (agentInfoOpen) agentInfoCloseRef.current?.focus()
+  }, [agentInfoOpen])
+  const closeAgentInfo = () => {
+    setAgentInfoOpen(false)
+    // view.focus() restores the stored selection synchronously. Tiptap's
+    // commands.focus() defers to the next animation frame, so keys typed
+    // straight after Escape were dropped.
+    const editor = editorRef.current
+    if (editor && !editor.isDestroyed) editor.view.focus()
+  }
+
+  // When the active note changes: sync title and close the find bar.
   useEffect(() => {
     setLocalTitle(note.title === 'Untitled' ? '' : note.title)
-    // Positional context (from/to) is specific to the previous note's editor — clear it
-    setEnhanceCtx(null)
-    // Close the find bar if open
     setFindOpen(false)
     setFindQuery('')
+    setAgentInfoOpen(false)
   }, [note.id])
 
   useEffect(() => {
@@ -164,10 +97,16 @@ export const EditorPane = ({
     window.find(q, false, backwards, true, false, true, false)
   }, [])
 
+  // Synchronous focus, so keys typed right after the hand-off reach the note.
+  const focusEditorNow = () => {
+    const editor = editorRef.current
+    if (editor && !editor.isDestroyed) editor.view.focus()
+  }
+
   const closeFindBar = () => {
     setFindOpen(false)
     setFindQuery('')
-    editorRef.current?.commands.focus()
+    focusEditorNow()
   }
 
   const changeProseSize = useCallback((delta: number) => {
@@ -188,63 +127,6 @@ export const EditorPane = ({
     window.addEventListener('keydown', onKeydown)
     return () => window.removeEventListener('keydown', onKeydown)
   }, [changeProseSize])
-
-
-  const handleAiQuerySubmit = async (question: string) => {
-    if (!onAiQuery) return
-    setAiQueryLoading(true)
-    setAiAnswer(null)
-    const ctx = enhanceCtx
-    try {
-      // Prepend selected text as context when enhancing a selection
-      const fullQuestion = ctx
-        ? `Selected text:\n"""\n${ctx.text}\n"""\n\nInstruction: ${question}`
-        : question
-      const answer = await onAiQuery(fullQuestion)
-      setAiAnswer(answer.trim())
-    } catch (e) {
-      setAiAnswer(`Error: ${String(e)}`)
-    } finally {
-      setAiQueryLoading(false)
-      setAiQueryOpen(false)
-    }
-  }
-
-  const closeAiQuery = () => {
-    setAiQueryOpen(false)
-    setEnhanceCtx(null)
-    setAiQueryLoading(false)
-  }
-
-  const insertAiAnswer = () => {
-    if (!aiAnswer) return
-    const editor = editorRef.current
-    if (editor) {
-      const html = aiResponseToTiptapHtml(aiAnswer)
-      editor.chain().focus('end').insertContent(html).run()
-    }
-    setAiAnswer(null)
-    setEnhanceCtx(null)
-  }
-
-  const replaceWithAiAnswer = () => {
-    if (!aiAnswer || !enhanceCtx) return
-    const editor = editorRef.current
-    if (editor) {
-      const { from, to } = enhanceCtx
-      const html = aiResponseToTiptapHtml(aiAnswer)
-      // setTextSelection re-selects the original range, then insertContent
-      // replaces the active selection with the new content in one atomic op
-      editor
-        .chain()
-        .focus()
-        .setTextSelection({ from, to })
-        .insertContent(html)
-        .run()
-    }
-    setAiAnswer(null)
-    setEnhanceCtx(null)
-  }
 
   return (
     <section className="editor-pane minimal">
@@ -277,6 +159,25 @@ export const EditorPane = ({
           </div>
         )}
 
+        {agentInfoOpen && (
+          <div
+            className="editor-info-bar"
+            role="status"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                e.stopPropagation()
+                closeAgentInfo()
+              }
+            }}
+          >
+            <p className="editor-info-text">{AGENT_INFO_STATEMENT}</p>
+            <button ref={agentInfoCloseRef} type="button" className="editor-info-close" onClick={closeAgentInfo}>
+              Close
+            </button>
+          </div>
+        )}
+
         <div className="note-title-area">
           <textarea
             ref={titleInputRef}
@@ -296,7 +197,7 @@ export const EditorPane = ({
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
-                editorRef.current?.commands.focus()
+                focusEditorNow()
               }
             }}
           />
@@ -308,11 +209,6 @@ export const EditorPane = ({
           <TiptapEditor
             content={note.body}
             onChange={onBodyChange}
-            onOrganize={onOrganizeRequest}
-            onAiQueryTrigger={onAiQuery ? (ctx) => {
-              setEnhanceCtx(ctx ?? null)
-              setAiQueryOpen(true)
-            } : undefined}
             disabled={disabled}
             editorRef={editorRef}
           />
@@ -321,73 +217,6 @@ export const EditorPane = ({
 
       {/* Fixed bottom zone — never zooms, always visible */}
       <div className="editor-bottom-bar">
-        {/* /ai query bar */}
-        {aiQueryOpen && (
-          <AIQueryBar
-            onSubmit={handleAiQuerySubmit}
-            onClose={closeAiQuery}
-            isLoading={aiQueryLoading}
-            enhanceCtx={enhanceCtx}
-          />
-        )}
-
-        {/* /ai answer panel */}
-        {aiAnswer !== null && !aiQueryOpen && (
-          <div className="ai-answer-panel">
-            <div className="ai-answer-header">
-              <span>{enhanceCtx ? 'Enhancement' : 'Answer'}</span>
-              <div className="ai-answer-actions">
-                {enhanceCtx ? (
-                  <>
-                    <button type="button" className="organize-accept" onClick={replaceWithAiAnswer}>Replace</button>
-                    <button type="button" className="organize-accept ai-answer-insert" onClick={insertAiAnswer}>Insert</button>
-                  </>
-                ) : (
-                  <button type="button" className="organize-accept" onClick={insertAiAnswer}>Insert</button>
-                )}
-                <button type="button" className="organize-discard" onClick={() => { setAiAnswer(null); setEnhanceCtx(null) }}>✕</button>
-              </div>
-            </div>
-            <div className="ai-answer-body">{aiAnswer}</div>
-          </div>
-        )}
-
-        {/* AI suggestion bars */}
-        {organizePreviewBody !== null && organizePreviewBody !== '…' && (
-          <div className="organize-bar">
-            <div className="organize-bar-header">
-              <span>AI suggestion</span>
-              <div className="organize-bar-actions">
-                <button type="button" className="organize-accept" onClick={onAcceptOrganize}>Accept</button>
-                <button type="button" className="organize-discard" onClick={onDismissOrganize}>Discard</button>
-              </div>
-            </div>
-            <div className="organize-bar-body">
-              <div
-                className="organize-bar-preview"
-                // biome-ignore lint/security/noDangerouslySetInnerHtml: AI output rendered as markdown preview
-                dangerouslySetInnerHTML={{ __html: markdownToHtml(organizePreviewBody) }}
-              />
-            </div>
-          </div>
-        )}
-        {organizePreviewBody === '…' && (
-          <div className="organize-bar organize-bar--thinking">
-            <div className="organize-bar-header"><span>Thinking…</span></div>
-          </div>
-        )}
-        {organizeError !== null && (
-          <div className="organize-bar organize-bar--error">
-            <div className="organize-bar-header">
-              <span>AI unavailable</span>
-              <button type="button" className="organize-discard" onClick={onDismissOrganize}>✕</button>
-            </div>
-            <div className="organize-bar-body">
-              <p className="organize-error-msg">{organizeError}</p>
-            </div>
-          </div>
-        )}
-
         {/* Font size controls */}
         <div className="prose-size-controls">
           <button

@@ -2,26 +2,24 @@ import { useEffect, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { getVersion } from '@tauri-apps/api/app'
 import type { Note, Section } from '../notes/model'
-import type { AIAgent, AIRuntimeSettings } from './useAIRuntimeSettings'
+import type { Settings } from './useSettings'
 import { UpdateChecker } from '../updater/UpdateChecker'
 import { buildSyncPayloadMaybeEncrypted, decryptPulledData, applyPulledData } from '../sync/syncUtils'
 import { getSessionPassphrase, setSessionPassphrase } from '../sync/sessionKey'
 import { notifyAutoSyncSettingsChanged } from '../sync/useAutoSync'
+import { AgentSettingsSection } from '../agent/AgentSettingsSection'
 
 type Props = {
-  settings: AIRuntimeSettings
-  onUpdateSettings: (patch: Partial<AIRuntimeSettings>) => void
+  settings: Settings
+  sections?: readonly Section[]
+  onUpdateSettings: (patch: Partial<Settings>) => void
   onClose: () => void
-  onImportCursor?: () => void
-  isImporting?: boolean
   onNotesImported?: () => void
 }
 
-export const SettingsPanel = ({ settings, onUpdateSettings: update, onClose, onImportCursor, isImporting, onNotesImported }: Props) => {
+export const SettingsPanel = ({ settings, sections = [], onUpdateSettings: update, onClose, onNotesImported }: Props) => {
   const [jsonPath, setJsonPath] = useState('/tmp/bilo_data.json')
   const [importMsg, setImportMsg] = useState<string | null>(null)
-  const [cursorEnabled, setCursorEnabled] = useState(false)
-  const [agentsAvailable, setAgentsAvailable] = useState<{ cursor: boolean; kiro: boolean } | null>(null)
   const [appVersion, setAppVersion] = useState<string>('…')
 
   useEffect(() => {
@@ -31,13 +29,6 @@ export const SettingsPanel = ({ settings, onUpdateSettings: update, onClose, onI
 
   const q = search.toLowerCase().trim()
   const show = (keywords: string) => !q || keywords.toLowerCase().includes(q)
-
-  useEffect(() => {
-    invoke<string>('detect_agents').then((raw) => {
-      try { setAgentsAvailable(JSON.parse(raw) as { cursor: boolean; kiro: boolean }) }
-      catch { /* ignore */ }
-    }).catch(() => { /* binary not found yet */ })
-  }, [])
 
   // Sync state
   const [syncRepoUrl, setSyncRepoUrl] = useState(() => localStorage.getItem('bilo-sync-repo') ?? '')
@@ -145,67 +136,13 @@ export const SettingsPanel = ({ settings, onUpdateSettings: update, onClose, onI
 
       <div className="settings-page-body">
 
-        {/* ── AI ── */}
-        {show('ai cursor kiro api key agent about me personal context') && (
+        {/* ── About me ── */}
+        {show('about me personal context notes') && (
         <section className="sp-section">
-          <h2 className="sp-section-title">AI</h2>
+          <h2 className="sp-section-title">About me</h2>
           <div className="sp-fields">
-
-            {/* Agent selector */}
-            <div className="sp-field sp-field-row">
-              <label className="sp-label">Agent</label>
-              <div className="sp-agent-toggle">
-                {(['cursor', 'kiro'] as AIAgent[]).map((a) => {
-                  const available = agentsAvailable ? agentsAvailable[a] : null
-                  return (
-                    <button
-                      key={a}
-                      type="button"
-                      className={`sp-agent-btn${settings.preferredAgent === a ? ' active' : ''}${available === false ? ' unavailable' : ''}`}
-                      onClick={() => update({ preferredAgent: a })}
-                      title={available === false ? `${a}-agent binary not found` : undefined}
-                    >
-                      {a}
-                      {available === true && <span className="sp-agent-dot sp-agent-dot--ok" />}
-                      {available === false && <span className="sp-agent-dot sp-agent-dot--err" />}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-
-            {/* Cursor key */}
             <div className="sp-field">
-              <label className="sp-label" htmlFor="acp-key">Cursor API key</label>
-              <input
-                id="acp-key"
-                type="password"
-                className="sp-input"
-                value={settings.acpApiKey}
-                onChange={(e) => update({ acpApiKey: e.target.value })}
-                placeholder="cursor_…"
-                autoComplete="off"
-              />
-              <p className="sp-hint">Get at <strong>cursor.com/dashboard/integrations</strong>. Cursor CLI must be installed.</p>
-            </div>
-
-            {/* Kiro key */}
-            <div className="sp-field">
-              <label className="sp-label" htmlFor="kiro-key">Kiro API key</label>
-              <input
-                id="kiro-key"
-                type="password"
-                className="sp-input"
-                value={settings.kiroApiKey}
-                onChange={(e) => update({ kiroApiKey: e.target.value })}
-                placeholder="kiro_…"
-                autoComplete="off"
-              />
-              <p className="sp-hint">Requires Kiro to be installed. <code>~/.local/bin/kiro-agent</code> must exist.</p>
-            </div>
-
-            <div className="sp-field">
-              <label className="sp-label" htmlFor="personal-ctx">About me</label>
+              <label className="sp-label" htmlFor="personal-ctx">A few words about you</label>
               <textarea
                 id="personal-ctx"
                 className="sp-input sp-textarea"
@@ -214,10 +151,15 @@ export const SettingsPanel = ({ settings, onUpdateSettings: update, onClose, onI
                 placeholder="Senior engineer working on contact-list-service…"
                 rows={3}
               />
-              <p className="sp-hint">Context given to the AI on every query.</p>
+              <p className="sp-hint">Saved with your notes. Nothing here leaves this device.</p>
             </div>
           </div>
         </section>)}
+
+        {/* ── Agent: MCP access, skill file, stand-up, activity ── */}
+        {show('agent mcp claude kiro cursor codex skill install jira access stand-up standup focus activity connect') && (
+          <AgentSettingsSection sections={sections} />
+        )}
 
         {/* ── Jira ── */}
         {show('jira atlassian ticket link base url email api token') && (
@@ -261,7 +203,7 @@ export const SettingsPanel = ({ settings, onUpdateSettings: update, onClose, onI
             </div>
             <div className="sp-field sp-field-row">
               <label className="sp-label" htmlFor="sync-interval">Auto-sync</label>
-              <select id="sync-interval" className="sp-select" value={syncInterval} onChange={(e) => setSyncInterval(e.target.value)}>
+              <select id="sync-interval" className="bilo-select sp-select" value={syncInterval} onChange={(e) => setSyncInterval(e.target.value)}>
                 <option value="manual">Manual only</option>
                 <option value="5">Every 5 min</option>
                 <option value="15">Every 15 min</option>
@@ -278,11 +220,10 @@ export const SettingsPanel = ({ settings, onUpdateSettings: update, onClose, onI
         </section>)}
 
         {/* ── Import ── */}
-        {show('import json notes cursor chat history transcripts') && (
+        {show('import json notes') && (
         <section className="sp-section">
           <h2 className="sp-section-title">Import</h2>
 
-          {/* JSON import always visible */}
           <div className="sp-fields">
             <div className="sp-field">
               <label className="sp-label" htmlFor="json-path">Notes JSON file path</label>
@@ -293,36 +234,6 @@ export const SettingsPanel = ({ settings, onUpdateSettings: update, onClose, onI
             <button type="button" className="sp-btn sp-btn-primary" onClick={() => void handleImportJson()}>Import JSON</button>
           </div>
           {importMsg && <p className={`sp-msg${importMsg.startsWith('Error') ? ' sp-msg--error' : ''}`}>{importMsg}</p>}
-
-          {/* Cursor chats — behind a toggle */}
-          <div className="sp-toggle-row">
-            <label className="sp-toggle-label">
-              <input type="checkbox" className="sp-toggle-check" checked={cursorEnabled} onChange={(e) => setCursorEnabled(e.target.checked)} />
-              <span>Import Cursor chat history</span>
-            </label>
-            <p className="sp-hint">Summarise past Cursor AI sessions into organised notes.</p>
-          </div>
-
-          {cursorEnabled && (
-            <div className="sp-fields sp-fields-indented">
-              <div className="sp-field">
-                <label className="sp-label" htmlFor="cursor-dir">Transcripts directory</label>
-                <input
-                  id="cursor-dir"
-                  type="text"
-                  className="sp-input"
-                  value={settings.cursorTranscriptsDir}
-                  onChange={(e) => update({ cursorTranscriptsDir: e.target.value })}
-                  placeholder="~/.cursor/projects"
-                />
-              </div>
-              <div className="sp-actions">
-                <button type="button" className="sp-btn sp-btn-primary" onClick={onImportCursor} disabled={isImporting}>
-                  {isImporting ? 'Importing…' : 'Import chats'}
-                </button>
-              </div>
-            </div>
-          )}
         </section>)}
 
         {/* ── Updates ── */}

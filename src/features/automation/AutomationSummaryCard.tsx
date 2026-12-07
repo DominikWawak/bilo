@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { writeWorklogFile } from '../ai/runtimeApi'
+import { writeWorklogFile } from './worklogApi'
 import { toDateKey } from '../calendar/date'
 import type { Note } from '../notes/model'
 import { formatLastRun, shouldRunNow, type RunHistoryEntry } from './schedule'
@@ -162,6 +162,7 @@ export const AutomationSummaryCard = ({
       {statusMessage ? <p>{statusMessage}</p> : null}
       <div className="history-controls">
         <select
+          className="bilo-select"
           value={historyFilter}
           onChange={(event) =>
             setHistoryFilter(event.target.value as 'all' | 'success' | 'failed')

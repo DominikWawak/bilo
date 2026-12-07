@@ -1,23 +1,41 @@
-import { Extension, Mark, Node, mergeAttributes } from '@tiptap/core'
+import { Extension } from '@tiptap/core'
 import { EditorContent, NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, type Editor, type NodeViewProps } from '@tiptap/react'
 import Suggestion, { type SuggestionProps } from '@tiptap/suggestion'
-import { PluginKey } from '@tiptap/pm/state'
-import StarterKit from '@tiptap/starter-kit'
-import Link from '@tiptap/extension-link'
-import { Table } from '@tiptap/extension-table'
-import { TableRow } from '@tiptap/extension-table-row'
-import { TableCell } from '@tiptap/extension-table-cell'
-import { TableHeader } from '@tiptap/extension-table-header'
-import TaskList from '@tiptap/extension-task-list'
-import TaskItem from '@tiptap/extension-task-item'
-import Highlight from '@tiptap/extension-highlight'
+import { PluginKey, type EditorState } from '@tiptap/pm/state'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { openUrl } from '../../openUrl'
+import { computeOverlayPlacement, type OverlaySize, type Rect } from '../../design/overlayPosition'
+import {
+  JIRA_NODE_SIZE,
+  planJiraBackspace,
+  planJiraInsert,
+  type JiraBackspaceContext,
+} from './jiraInsert'
+import { documentExtensions } from '../document/schema'
+import { LogBlock as SharedLogBlock } from '../document/schema/logBlock'
+import { JiraTicketNode as SharedJiraTicketNode } from '../document/schema/jiraTicket'
+import { DiagramNode as SharedDiagramNode } from '../document/schema/diagram'
+import { DoodleNode as SharedDoodleNode } from '../document/schema/doodle'
+import { CalcNode as SharedCalcNode } from '../document/schema/calculator'
+import { ImageNode as SharedImageNode } from '../document/schema/image'
+import { PdfNode as SharedPdfNode } from '../document/schema/pdfAttachment'
 
 /* ── Log Block node ──────────────────────────────────────────────── */
 
-const todayIso = () => new Date().toISOString().slice(0, 10)
+// Local calendar date, NOT new Date().toISOString().slice(0, 10) — that is
+// UTC, and would stamp a /log entry with the wrong calendar day for any user
+// not in UTC (e.g. the evening before, or the morning after, local midnight).
+// Matches CalendarView.tsx's own dk() so a /log entry always lands in the
+// month/week/day cell the user actually typed it in.
+const todayIso = () => {
+  const d = new Date()
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
 
 const LogBlockView = ({ node }: NodeViewProps) => {
   const { date } = node.attrs as { date: string }
@@ -42,30 +60,7 @@ const LogBlockView = ({ node }: NodeViewProps) => {
   )
 }
 
-const LogBlock = Node.create({
-  name: 'logBlock',
-  group: 'block',
-  content: 'block+',
-  defining: true,
-
-  addAttributes() {
-    return {
-      date: {
-        default: todayIso(),
-        parseHTML: (el) => el.getAttribute('data-log-date') ?? todayIso(),
-        renderHTML: (attrs) => ({ 'data-log-date': attrs.date }),
-      },
-    }
-  },
-
-  parseHTML() {
-    return [{ tag: 'div[data-log-block]' }]
-  },
-
-  renderHTML({ HTMLAttributes }) {
-    return ['div', mergeAttributes(HTMLAttributes, { 'data-log-block': 'true', class: 'log-block' }), 0]
-  },
-
+const LogBlock = SharedLogBlock.extend({
   addNodeView() {
     return ReactNodeViewRenderer(LogBlockView)
   },
@@ -178,33 +173,7 @@ const DiagramNodeView = ({ node, updateAttributes, selected }: NodeViewProps) =>
   )
 }
 
-const DiagramNode = Node.create({
-  name: 'diagram',
-  group: 'block',
-  atom: true,
-  draggable: true,
-
-  addAttributes() {
-    return {
-      code: {
-        default: '',
-        parseHTML: (el) => el.getAttribute('data-diagram-code') ?? '',
-        renderHTML: (attrs) => ({ 'data-diagram-code': attrs.code }),
-      },
-      title: {
-        default: '',
-        parseHTML: (el) => el.getAttribute('data-diagram-title') ?? '',
-        renderHTML: (attrs) => attrs.title ? { 'data-diagram-title': attrs.title } : {},
-      },
-    }
-  },
-
-  parseHTML() { return [{ tag: 'div[data-diagram-block]' }] },
-
-  renderHTML({ HTMLAttributes }) {
-    return ['div', mergeAttributes(HTMLAttributes, { 'data-diagram-block': 'true', class: 'diagram-block' })]
-  },
-
+const DiagramNode = SharedDiagramNode.extend({
   addNodeView() { return ReactNodeViewRenderer(DiagramNodeView) },
 })
 
@@ -346,33 +315,7 @@ const DoodleNodeView = ({ node, updateAttributes, selected }: NodeViewProps) => 
   )
 }
 
-const DoodleNode = Node.create({
-  name: 'doodle',
-  group: 'block',
-  atom: true,
-  draggable: true,
-
-  addAttributes() {
-    return {
-      dataUrl: {
-        default: '',
-        parseHTML: (el) => el.getAttribute('data-doodle-url') ?? '',
-        renderHTML: (attrs) => attrs.dataUrl ? { 'data-doodle-url': attrs.dataUrl } : {},
-      },
-      title: {
-        default: '',
-        parseHTML: (el) => el.getAttribute('data-doodle-title') ?? '',
-        renderHTML: (attrs) => attrs.title ? { 'data-doodle-title': attrs.title } : {},
-      },
-    }
-  },
-
-  parseHTML() { return [{ tag: 'div[data-doodle-block]' }] },
-
-  renderHTML({ HTMLAttributes }) {
-    return ['div', mergeAttributes(HTMLAttributes, { 'data-doodle-block': 'true', class: 'doodle-block' })]
-  },
-
+const DoodleNode = SharedDoodleNode.extend({
   addNodeView() { return ReactNodeViewRenderer(DoodleNodeView) },
 })
 
@@ -479,15 +422,7 @@ const CalcNodeView = ({ deleteNode }: NodeViewProps) => {
   )
 }
 
-const CalcNode = Node.create({
-  name: 'calculator',
-  group: 'block',
-  atom: true,
-  draggable: true,
-  parseHTML() { return [{ tag: 'div[data-calc-block]' }] },
-  renderHTML({ HTMLAttributes }) {
-    return ['div', mergeAttributes(HTMLAttributes, { 'data-calc-block': 'true' })]
-  },
+const CalcNode = SharedCalcNode.extend({
   addNodeView() { return ReactNodeViewRenderer(CalcNodeView) },
 })
 
@@ -554,26 +489,7 @@ const ImageNodeView = ({ node, updateAttributes, deleteNode }: NodeViewProps) =>
   )
 }
 
-const ImageNode = Node.create({
-  name: 'image',
-  group: 'block',
-  atom: true,
-  draggable: true,
-
-  addAttributes() {
-    return {
-      src:   { default: '' },
-      alt:   { default: '' },
-      width: { default: null, parseHTML: (el) => el.getAttribute('data-width') ? Number(el.getAttribute('data-width')) : null, renderHTML: (a) => a.width ? { 'data-width': a.width } : {} },
-    }
-  },
-
-  parseHTML() { return [{ tag: 'img[src]' }] },
-
-  renderHTML({ HTMLAttributes }) {
-    return ['img', mergeAttributes(HTMLAttributes, { class: 'image-block-img' })]
-  },
-
+const ImageNode = SharedImageNode.extend({
   addNodeView() { return ReactNodeViewRenderer(ImageNodeView) },
 })
 
@@ -643,26 +559,7 @@ const PdfNodeView = ({ node, deleteNode }: NodeViewProps) => {
   )
 }
 
-const PdfNode = Node.create({
-  name: 'pdfAttachment',
-  group: 'block',
-  atom: true,
-  draggable: true,
-
-  addAttributes() {
-    return {
-      filename: { default: '' },
-      dataUrl:  { default: '' },
-      size:     { default: 0 },
-    }
-  },
-
-  parseHTML() { return [{ tag: 'div[data-pdf-block]' }] },
-
-  renderHTML({ HTMLAttributes }) {
-    return ['div', mergeAttributes(HTMLAttributes, { 'data-pdf-block': 'true', class: 'pdf-block-static' })]
-  },
-
+const PdfNode = SharedPdfNode.extend({
   addNodeView() { return ReactNodeViewRenderer(PdfNodeView) },
 })
 
@@ -715,6 +612,20 @@ async function fetchJiraChip(url: string, key: string): Promise<JiraChip> {
   }
 }
 
+/**
+ * Text from `pos` to the end of the text block that holds it, which is all the
+ * insertion planner needs to look at. `''` when `pos` is not inside a text
+ * block (nothing follows within a block, so a separator is due).
+ *
+ * Inline leaves — another Jira_Chip, an image — come back as U+FFFC, a
+ * non-whitespace character, so chip-followed-by-chip still gets its separator.
+ */
+const textAfterPos = (doc: ProseMirrorNode, pos: number): string => {
+  const $pos = doc.resolve(pos)
+  if (!$pos.parent.isTextblock) return ''
+  return $pos.parent.textBetween($pos.parentOffset, $pos.parent.content.size, undefined, '\uFFFC')
+}
+
 /* ── Jira inline node ────────────────────────────────────────────── */
 
 const JiraTicketNodeView = ({ node }: NodeViewProps) => {
@@ -743,32 +654,90 @@ const JiraTicketNodeView = ({ node }: NodeViewProps) => {
   )
 }
 
-const JiraTicketNode = Node.create({
-  name: 'jiraTicket',
-  group: 'inline',
-  inline: true,
-  atom: true,
-
-  addAttributes() {
-    return {
-      ticketKey: { default: '' },
-      summary: { default: '' },
-      status: { default: '' },
-      statusCategory: { default: 'todo' },
-      url: { default: '' },
-    }
-  },
-
-  parseHTML() {
-    return [{ tag: 'span[data-jira-ticket]' }]
-  },
-
-  renderHTML({ HTMLAttributes }) {
-    return ['span', mergeAttributes(HTMLAttributes, { 'data-jira-ticket': 'true', class: 'jira-inline-chip' })]
-  },
-
+const JiraTicketNode = SharedJiraTicketNode.extend({
   addNodeView() {
     return ReactNodeViewRenderer(JiraTicketNodeView)
+  },
+})
+
+/**
+ * Read the Backspace context off a ProseMirror selection: the character behind
+ * the caret and whether a Jira_Chip sits behind the caret or behind that
+ * character. All the editor-shaped work; the decision itself lives in
+ * `planJiraBackspace`.
+ *
+ * `ResolvedPos.nodeBefore` returns only the part of a text node that precedes
+ * the position, so a chip followed by more than one character of text reports
+ * that text, never the chip.
+ */
+const jiraBackspaceContextAt = (state: EditorState): JiraBackspaceContext => {
+  const { selection } = state
+  const { $from, empty } = selection
+  const base: JiraBackspaceContext = {
+    caretPos: $from.pos,
+    selectionEmpty: empty,
+    charBefore: null,
+    chipBeforeCaret: false,
+    chipBeforeChar: false,
+    chipSize: JIRA_NODE_SIZE,
+  }
+  if (!empty || !$from.parent.isTextblock) return base
+
+  const before = $from.nodeBefore
+  if (!before) return base
+
+  // An inline atom directly behind the caret: the C14 case when it is a chip.
+  if (!before.isText) {
+    return {
+      ...base,
+      chipBeforeCaret: before.type.name === JiraTicketNode.name,
+      chipSize: before.nodeSize,
+    }
+  }
+
+  const text = before.text ?? ''
+  if (text.length === 0) return base
+  const charBefore = text.slice(-1)
+  const beforeChar = state.doc.resolve($from.pos - charBefore.length).nodeBefore
+  return {
+    ...base,
+    charBefore,
+    chipBeforeChar: beforeChar?.type.name === JiraTicketNode.name,
+    chipSize: beforeChar?.nodeSize ?? JIRA_NODE_SIZE,
+  }
+}
+
+/**
+ * Backspace around a Jira_Chip.
+ *
+ * Two keystrokes the editor otherwise gets wrong: the separator has to go on
+ * its own, leaving the node and its attributes alone (R1 C13), and the chip
+ * itself has to go whole in one action rather than being selected and waiting
+ * for a second press, which is what ProseMirror's `selectNodeBackward` does to
+ * an inline atom (R1 C14). Each runs as a single transaction, so one undo
+ * restores it.
+ *
+ * Priority sits above StarterKit's so this keymap is consulted first; it
+ * returns false for every other caret position, leaving default handling.
+ *
+ * Requirements: 1.13, 1.14
+ */
+const JiraChipBackspace = Extension.create({
+  name: 'jiraChipBackspace',
+  priority: 1000,
+
+  addKeyboardShortcuts() {
+    return {
+      Backspace: ({ editor }) => {
+        const plan = planJiraBackspace(jiraBackspaceContextAt(editor.state))
+        if (plan.from === null || plan.to === null || plan.caretPos === null) return false
+        return editor
+          .chain()
+          .deleteRange({ from: plan.from, to: plan.to })
+          .setTextSelection(plan.caretPos)
+          .run()
+      },
+    }
   },
 })
 
@@ -782,8 +751,6 @@ type SlashCommand = {
 }
 
 const buildCommands = (
-  onOrganize?: () => void,
-  onAiQueryTrigger?: () => void,
   onJiraTrigger?: (insertPos: number, position: { top: number; left: number }) => void,
 ): SlashCommand[] => [
   {
@@ -942,29 +909,22 @@ const buildCommands = (
       input.click()
     },
   },
-  ...(onOrganize
-    ? [
-        {
-          label: '/organize',
-          description: 'AI: organize this note',
-          command: (_editor: Editor, _range: { from: number; to: number }) => {
-            onOrganize()
-          },
-        },
-      ]
-    : []),
-  ...(onAiQueryTrigger
-    ? [
-        {
-          label: '/ai',
-          description: 'Ask AI a question about your notes',
-          command: (_editor: Editor, range: { from: number; to: number }) => {
-            _editor.chain().focus().deleteRange(range).run()
-            onAiQueryTrigger()
-          },
-        },
-      ]
-    : []),
+  {
+    // Requirement 7 criteria 10, 11: exactly one slash entry about the
+    // agent, stating that it works through MCP_Tools. Selecting it displays
+    // the statement, makes no request, and leaves the Note body unchanged —
+    // the slash-command text (the `/` plus query) is removed as part of
+    // closing the menu as usual, but no new content is inserted, so the body
+    // is byte-identical to what it held before the slash menu opened.
+    label: '/agent',
+    description: 'Your connected agent organises and answers questions through MCP tools',
+    command: (_editor: Editor, range: { from: number; to: number }) => {
+      _editor.chain().focus().deleteRange(range).run()
+      // EditorPane shows the statement in an in-editor notice bar
+      // (app-polish 5.2) instead of a native window.alert.
+      window.dispatchEvent(new CustomEvent(AGENT_INFO_EVENT))
+    },
+  },
   ...(onJiraTrigger
     ? [
         {
@@ -986,12 +946,11 @@ type EnhanceContext = { text: string; from: number; to: number }
 
 type AIBubbleToolbarProps = {
   editor: Editor | null
-  onEnhance: (ctx: EnhanceContext) => void
 }
 
 const BUBBLE_H = 36
 
-const AIBubbleToolbar = ({ editor, onEnhance }: AIBubbleToolbarProps) => {
+const AIBubbleToolbar = ({ editor }: AIBubbleToolbarProps) => {
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null)
   const [ctx, setCtx] = useState<EnhanceContext | null>(null)
   const [linkMode, setLinkMode] = useState(false)
@@ -1131,8 +1090,6 @@ const AIBubbleToolbar = ({ editor, onEnhance }: AIBubbleToolbarProps) => {
               <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
             </svg>
           </button>
-          <div className="bubble-divider" />
-          <button type="button" className="bubble-btn bubble-btn-enhance" onClick={() => onEnhance(ctx)} title="Enhance with AI">✦ AI</button>
         </>
       )}
     </div>
@@ -1229,14 +1186,28 @@ type SlashCallbacks = {
   onKeyDown: (event: KeyboardEvent) => boolean
 }
 
-/** Returns {top, left} for a floating menu anchored to a caret DOMRect.
- *  Flips above the caret if there isn't enough room below the viewport. */
-function menuPosition(rect: DOMRect, menuHeight = 300, gap = 6): { top: number; left: number } {
-  const spaceBelow = window.innerHeight - rect.bottom
-  const top = spaceBelow >= menuHeight + gap
-    ? rect.bottom + gap
-    : rect.top - menuHeight - gap
-  return { top: Math.max(4, top), left: rect.left }
+/**
+ * Returns {top, left} for a floating menu anchored to a caret DOMRect, via
+ * the shared Overlay_Surface containment helper (R1 C18). The menu's size
+ * is estimated ahead of its own render (its `min-width` and CSS
+ * `max-height`), since the DOM node does not exist yet at open time; this
+ * mirrors the estimate the caller already made before this helper existed.
+ */
+function menuPosition(
+  rect: DOMRect,
+  menuSize: OverlaySize = { width: 220, height: 296 },
+  gap = 6,
+): { top: number; left: number } {
+  const anchor: Rect = {
+    top: rect.top,
+    left: rect.left,
+    right: rect.left,
+    bottom: rect.bottom,
+    width: 0,
+    height: rect.height,
+  }
+  const windowSize = { width: window.innerWidth, height: window.innerHeight }
+  return computeOverlayPlacement(anchor, menuSize, windowSize, { gap })
 }
 
 const slashPluginKey = new PluginKey('slashCommands')
@@ -1377,19 +1348,6 @@ type AtCallbacks = {
   onKeyDown: (event: KeyboardEvent) => boolean
 }
 
-const ReminderMark = Mark.create({
-  name: 'reminderBadge',
-  addAttributes() {
-    return { 'data-date': { default: '' } }
-  },
-  parseHTML() {
-    return [{ tag: 'span[data-reminder]' }]
-  },
-  renderHTML({ HTMLAttributes }) {
-    return ['span', { ...HTMLAttributes, 'data-reminder': 'true', class: 'reminder-badge' }, 0]
-  },
-})
-
 function makeAtExtension(
   callbacksRef: React.MutableRefObject<AtCallbacks>,
   onReminder: (title: string, date: Date) => void,
@@ -1471,7 +1429,7 @@ const SlashMenu = ({ open, position, items, selectedIndex, onSelect, query }: Sl
     <button
       key={item.label}
       type="button"
-      className={`slash-menu-item ${index === selectedIndex ? 'selected' : ''}`}
+      className={`slash-menu-item bilo-overlay-item bilo-overlay-item--divided ${index === selectedIndex ? 'selected' : ''}`}
       onMouseDown={(e) => {
         e.preventDefault()
         onSelect(item)
@@ -1484,7 +1442,7 @@ const SlashMenu = ({ open, position, items, selectedIndex, onSelect, query }: Sl
 
   return (
     <div
-      className="slash-menu"
+      className="slash-menu bilo-overlay"
       style={{ position: 'fixed', top: position.top, left: position.left }}
     >
       {isFiltering
@@ -1520,14 +1478,14 @@ const AtMenu = ({ state, selectedIndex, onSelect }: AtMenuProps) => {
 
   return (
     <div
-      className="slash-menu at-menu"
+      className="slash-menu at-menu bilo-overlay"
       style={{ position: 'fixed', top: state.position.top, left: state.position.left }}
     >
       {items.map((opt, index) => (
         <button
           key={opt.label}
           type="button"
-          className={`slash-menu-item ${index === selectedIndex ? 'selected' : ''}`}
+          className={`slash-menu-item bilo-overlay-item bilo-overlay-item--divided ${index === selectedIndex ? 'selected' : ''}`}
           onMouseDown={(e) => { e.preventDefault(); onSelect(opt) }}
         >
           <span className="slash-menu-label">{opt.isCustom ? '🗓' : '⏰'} {opt.label}</span>
@@ -1540,6 +1498,12 @@ const AtMenu = ({ state, selectedIndex, onSelect }: AtMenuProps) => {
 
 /* ── Convert plain text ↔ HTML helpers ────────────────────────── */
 
+
+/** Fired when the `/agent` slash entry is chosen; EditorPane shows the statement. */
+export const AGENT_INFO_EVENT = 'bilo:agent-info'
+/** The statement agent-native-notes criterion 7.11 requires the `/agent` entry to display. */
+export const AGENT_INFO_STATEMENT =
+  'The connected Agent performs note organisation and note questioning through the MCP tools.'
 import { textToHtml } from './editorUtils'
 
 /* ── Main TiptapEditor component ───────────────────────────────── */
@@ -1547,18 +1511,13 @@ import { textToHtml } from './editorUtils'
 type TiptapEditorProps = {
   content: string
   onChange: (html: string) => void
-  onOrganize?: () => void
-  onAiQueryTrigger?: (ctx?: EnhanceContext) => void
   disabled?: boolean
   editorRef?: React.MutableRefObject<Editor | null>
-  aiSettings?: { acpApiKey?: string; jiraBaseUrl?: string; jiraEmail?: string; jiraApiToken?: string }
 }
 
 export const TiptapEditor = ({
   content,
   onChange,
-  onOrganize,
-  onAiQueryTrigger,
   disabled = false,
   editorRef,
 }: TiptapEditorProps) => {
@@ -1605,7 +1564,7 @@ export const TiptapEditor = ({
     setTimeout(() => jiraInputRef.current?.focus(), 50)
   }, [])
 
-  const commandsRef = useRef(buildCommands(onOrganize, onAiQueryTrigger, handleJiraTrigger))
+  const commandsRef = useRef(buildCommands(handleJiraTrigger))
   const menuStateRef = useRef(menuState)
   menuStateRef.current = menuState
   const atMenuStateRef = useRef(atMenuState)
@@ -1790,23 +1749,16 @@ export const TiptapEditor = ({
 
   const editor = useEditor({
     extensions: [
-      StarterKit,
-      Link.configure({
-        openOnClick: false, // we handle clicks ourselves to use window.open
-        autolink: true,
-        linkOnPaste: true,
-        HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer' },
-      }),
-      Table.configure({ resizable: false }),
-      TableRow,
-      TableCell,
-      TableHeader,
-      TaskList,
-      TaskItem.configure({ nested: true }),
-      Highlight.configure({ multicolor: false }),
-      ReminderMark,
+      // The shared schema (`src/features/document/schema`), minus the node
+      // types this editor attaches a NodeView to below — those are swapped
+      // for the `.extend()`-ed, NodeView-carrying versions so Tiptap doesn't
+      // register the same extension name twice.
+      ...documentExtensions.filter(
+        (ext) => !['logBlock', 'jiraTicket', 'diagram', 'doodle', 'calculator', 'image', 'pdfAttachment'].includes(ext.name),
+      ),
       LogBlock,
       JiraTicketNode,
+      JiraChipBackspace,
       DiagramNode,
       DoodleNode,
       CalcNode,
@@ -1851,6 +1803,13 @@ export const TiptapEditor = ({
           const match = JIRA_URL_RE.exec(text.trim())
           if (!match) return false
           event.preventDefault()
+          // A paste replaces the selection, and the `/jira` path deletes its
+          // command range before recording the position. Clear the selection
+          // here so both paths insert into the same document shape, then hand
+          // over to the one insertion path (R1 C3).
+          if (!view.state.selection.empty) {
+            view.dispatch(view.state.tr.deleteSelection())
+          }
           const insertPos = view.state.selection.from
           insertJiraNodeRef.current(text.trim(), insertPos)
           return true
@@ -1897,7 +1856,9 @@ export const TiptapEditor = ({
     },
   })
 
-  // insertJiraNode defined here (after useEditor) so `editor` is in scope
+  // insertJiraNode defined here (after useEditor) so `editor` is in scope.
+  // The single Jira_Chip insertion path: the `/jira` overlay and the paste
+  // handler both land here, so text content and caret offset match (R1 C3).
   const insertJiraNode = useCallback(async (url: string, insertPos: number) => {
     if (!editor) return
     JIRA_URL_RE.lastIndex = 0
@@ -1910,10 +1871,19 @@ export const TiptapEditor = ({
     setJiraInput((p) => ({ ...p, loading: true, error: '' }))
     const chip = await fetchJiraChip(url, key)
     setJiraInput((p) => ({ ...p, open: false, loading: false }))
-    editor
-      .chain()
-      .focus()
-      .insertContentAt(insertPos, {
+
+    // The fetch above is awaited, so resolve the position against the document
+    // as it stands now rather than as it stood when the insertion was requested.
+    const { doc } = editor.state
+    const safePos = Math.min(Math.max(insertPos, 0), doc.content.size)
+    const plan = planJiraInsert({
+      textAfter: textAfterPos(doc, safePos),
+      insertPos: safePos,
+      nodeSize: JIRA_NODE_SIZE,
+    })
+
+    const content: Record<string, unknown>[] = [
+      {
         type: 'jiraTicket',
         attrs: {
           ticketKey: chip.key,
@@ -1922,7 +1892,19 @@ export const TiptapEditor = ({
           statusCategory: chip.statusCategory,
           url,
         },
-      })
+      },
+    ]
+    // Exactly one separator, and only when nothing already separates the chip
+    // from the character after it (R1 C2).
+    if (plan.emitSeparator) content.push({ type: 'text', text: plan.separator })
+
+    editor
+      .chain()
+      .focus()
+      .insertContentAt(safePos, content)
+      // Caret immediately after the separator, or after the chip when the
+      // following character already was one.
+      .setTextSelection(plan.caretPos)
       .run()
   }, [editor])
 
@@ -1949,11 +1931,6 @@ export const TiptapEditor = ({
     if (editorRef) editorRef.current = editor ?? null
   }, [editor, editorRef])
 
-  /* ── Enhance bubble — opens /ai bar with selection context ───── */
-  const handleEnhance = useCallback((ctx: EnhanceContext) => {
-    onAiQueryTrigger?.(ctx)
-  }, [onAiQueryTrigger])
-
   useEffect(() => {
     editor?.setEditable(!disabled)
   }, [disabled, editor])
@@ -1970,7 +1947,20 @@ export const TiptapEditor = ({
       : textToHtml(content)
 
     if (current !== next) {
+      // An external write (an agent appending to the open note) replaces the
+      // document. Keep the caret where it was when the user is in this note:
+      // agent writes append at the end, so earlier positions stay valid.
+      const hadFocus = editor.isFocused
+      const { from, to } = editor.state.selection
       editor.commands.setContent(next, { emitUpdate: false })
+      if (hadFocus) {
+        const size = editor.state.doc.content.size
+        try {
+          editor.commands.setTextSelection({ from: Math.min(from, size), to: Math.min(to, size) })
+        } catch {
+          // Position no longer resolvable in the new document; leave the default.
+        }
+      }
     }
   }, [content, editor])
 
@@ -2110,10 +2100,7 @@ export const TiptapEditor = ({
         </div>
       )}
       {/* Enhance bubble — single button that opens /ai bar with selection context */}
-      <AIBubbleToolbar
-        editor={editor ?? null}
-        onEnhance={handleEnhance}
-      />
+      <AIBubbleToolbar editor={editor ?? null} />
       <TableToolbar editor={editor ?? null} />
 
       <SlashMenu
