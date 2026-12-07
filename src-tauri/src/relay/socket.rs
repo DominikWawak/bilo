@@ -59,6 +59,7 @@
 //! (compiles under `#[cfg(windows)]`) but not runtime-tested here.
 
 use std::io::{BufRead, BufReader};
+#[cfg(unix)]
 use std::path::PathBuf;
 
 use interprocess::local_socket::{
@@ -110,10 +111,9 @@ pub fn resolve_socket_path() -> std::io::Result<String> {
 /// auditable.
 #[cfg(windows)]
 fn current_user_sid_hex() -> std::io::Result<String> {
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
-    use windows_sys::Win32::Security::{
-        ConvertSidToStringSidW, GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER,
-    };
+    use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, HANDLE};
+    use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
+    use windows_sys::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER};
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
     unsafe {
@@ -165,7 +165,7 @@ fn current_user_sid_hex() -> std::io::Result<String> {
         let wide = std::slice::from_raw_parts(sid_string_ptr, len);
         let sid_text = String::from_utf16_lossy(wide);
 
-        windows_sys::Win32::System::Memory::LocalFree(sid_string_ptr as *mut _);
+        LocalFree(sid_string_ptr as *mut _);
         CloseHandle(token);
 
         // Hex-encode the textual SID (e.g. "S-1-5-21-...") so it is a safe,

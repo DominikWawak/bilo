@@ -5,7 +5,7 @@
 [![CI](https://github.com/DominikWawak/bilo/actions/workflows/ci.yml/badge.svg)](https://github.com/DominikWawak/bilo/actions/workflows/ci.yml)
 [![Release](https://github.com/DominikWawak/bilo/actions/workflows/release.yml/badge.svg)](https://github.com/DominikWawak/bilo/actions/workflows/release.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.3.1-black)
+![Version](https://img.shields.io/badge/version-0.3.2-black)
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-black)
 
 Local-first notes, calendar and focus app that your coding agent can read and write over MCP. Rich-text editor with slash commands, calendar, stand-up briefs, focus sessions, Jira tickets, and encrypted GitHub sync.
